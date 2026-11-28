@@ -395,12 +395,18 @@ export function buildMcpServer(uid: string) {
         'and a report for the last `days` days: per routine done vs planned and adherence %, days with care, checks per day.',
         'photos = her progress photos (count and dates only; Claude cannot see them, she compares them in the tab).',
         'Use it when she asks what is left today, how her hair care is going, or for a report.',
+        'Pass `date` to see which routines were checked on a past day (returned as `day`).',
       ].join(' '),
-      inputSchema: { days: z.number().int().min(7).max(365).optional().describe('Report length in days, ending today. Default 28.') },
+      inputSchema: {
+        days: z.number().int().min(7).max(365).optional().describe('Report length in days, ending today. Default 28.'),
+        date: date.optional().describe('A past day to show checks for (up to a year back). Default today.'),
+      },
       annotations: { readOnlyHint: true },
-    }, tool('get_hair_care', async ({ days }: { days?: number }) => {
-      const [h, photos] = await Promise.all([getHair(uid, days ?? 28), listPhotos(uid)])
+    }, tool('get_hair_care', async ({ days, date: d }: { days?: number, date?: string }) => {
+      const [h, photos] = await Promise.all([getHair(uid, days ?? 28, d), listPhotos(uid)])
+      const names = new Map(h.routines.map(r => [r.id, r.name]))
       return {
+        ...(h.day.date !== h.today ? { day: { date: h.day.date, done: h.day.routines.filter(r => r.done).map(r => names.get(r.id)), not_done: h.day.routines.filter(r => !r.done).map(r => names.get(r.id)) } } : {}),
         today: h.today, today_plan: h.today_plan, care_days_total: h.care_days_total, week: h.week, streak: h.streak,
         routines: h.routines.map(r => ({ id: r.id, name: r.name, per_week: r.per_week, minutes: [r.duration_min, r.duration_max].filter(x => x != null), done_today: r.done_today, this_week: r.week_done, ...(r.note ? { note: r.note } : {}) })),
         report: { from: h.report.from, to: h.report.to, care_days: h.report.care_days, checks: h.report.checks, plan_pct: h.report.pct, routines: h.report.routines.map(r => ({ name: r.name, done: r.done, planned: r.planned, pct: r.pct })) },
@@ -415,7 +421,8 @@ export function buildMcpServer(uid: string) {
       title: 'Hair care: mark done',
       description: [
         'Mark hair care routines as done (or undo with done=false) for today or a past date. Call it right away when she says she did one',
-        '("сделала маску", "намазала кончики маслом", "did my scalp massage"). One item per routine; matching by name is fine.',
+        '("сделала маску", "намазала кончики маслом", "did my scalp massage"), also for a day she forgot to mark ("вчера тоже делала", "в среду забыла отметить"): pass that date, the streak is recomputed from all checks.',
+        'One item per routine; matching by name is fine.',
         'Some care is split into morning and evening routines (e.g. "Сыворотка утром" / "Сыворотка вечером"): pick the one she means, or by the time of day if she doesn\'t say; a name that matches several routines fails and lists them.',
         'If she did something that is not a routine yet, ask whether to add it with set_hair_routine. Returns today\'s plan %, days with care and what is left today. When confirming, give the day\'s % and days with care, not a weekly or plan-of-N figure.',
       ].join(' '),

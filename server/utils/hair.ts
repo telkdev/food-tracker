@@ -60,8 +60,9 @@ const pub = (r: HairRoutine) => ({
 /**
  * Everything the tab needs: routines with today's check and this week's count, week progress, streak,
  * and a report for the last `days` days (7..365, ending today).
+ * `day` (a past date, up to a year back) adds that day's checks and its week's counts, for filling in a missed day.
  */
-export async function getHair(uid: string, days = 28) {
+export async function getHair(uid: string, days = 28, day?: string) {
   const s = await getSettings(uid)
   const today = localDate(s.timezone)
   const span = Math.max(7, Math.min(365, Math.round(days)))
@@ -78,6 +79,8 @@ export async function getHair(uid: string, days = 28) {
   const active = logs.filter(l => ids.has(l.routine_id))
   const week = weekProgress(routines.map(like), active, today)
   const byId = new Map(week.routines.map(w => [w.id, w]))
+  const sel = day && day <= today && day >= addDaysIso(today, -365) ? day : today
+  const selWeek = sel === today ? week : weekProgress(routines.map(like), active, sel)
   return {
     today,
     routines: routines.map(r => ({ ...pub(r), done_today: byId.get(r.id)!.done_today, week_done: byId.get(r.id)!.done })),
@@ -87,6 +90,8 @@ export async function getHair(uid: string, days = 28) {
     care_days_total: new Set(logs.map(l => l.date)).size,
     streak: hairStreak(logs.map(l => l.date), today),
     report: hairReport(routines.map(like), active, from, today),
+    // the day shown in the routines list (today unless a past day was picked)
+    day: { date: sel, routines: selWeek.routines.map(w => ({ id: w.id, done: w.done_today, week_done: w.done })) },
   }
 }
 
