@@ -4,7 +4,7 @@
  * Only for shared/hair.ts HAIR_USERS for now; /api/hair answers 404 to everyone else.
  */
 import { intlTag, type MsgKey } from '~/utils/i18n'
-import { errMsg } from '~/utils/format'
+import { addDays, diffDays, errMsg, fmtDate } from '~/utils/format'
 import { hasHair } from '~~/shared/hair'
 
 definePageMeta({
@@ -26,14 +26,38 @@ interface Hair {
   care_days_total: number
   streak: { days: number, today_done: boolean }
   report: { from: string, to: string, period_days: number, care_days: number, checks: number, pct: number | null, routines: ReportRoutine[], days: { date: string, checks: number }[] }
+  day: { date: string, routines: { id: string, done: boolean, week_done: number }[] }
 }
 
 const { t, n, locale } = useT()
 const toast = useToast()
 const requestFetch = useRequestFetch()
 
+const route = useRoute()
+const router = useRouter()
 const span = useCookie<7 | 30 | 90>('hair-span', { default: () => 30, sameSite: 'lax' })
-const { data, error, refresh } = await useAsyncData('hair', () => requestFetch<Hair>('/api/hair', { query: { days: span.value } }), { watch: [span] })
+// a past day picked to fill in (?date=YYYY-MM-DD); checks there count for the streak and the report like any other
+const isIso = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
+const qdate = computed(() => isIso(route.query.date) ? route.query.date : undefined)
+const { data, error, refresh } = await useAsyncData('hair', () => requestFetch<Hair>('/api/hair', { query: { days: span.value, ...(qdate.value ? { day: qdate.value } : {}) } }), { watch: [span, qdate] })
+
+// ---------- which day the list shows ----------
+const today = computed(() => data.value?.today ?? '')
+const sel = computed(() => data.value?.day.date ?? today.value)
+const rel = computed(() => today.value ? diffDays(sel.value, today.value) : 0)
+const MAX_BACK = 365
+function go(date: string) {
+  if (!today.value || date > today.value || diffDays(date, today.value) < -MAX_BACK) return
+  router.replace({ query: date === today.value ? {} : { date } })
+}
+const dayTitle = computed(() => {
+  if (rel.value === 0) return t('today')
+  if (rel.value === -1) return t('yesterday')
+  return fmtDate(locale.value, sel.value, { weekday: 'short', day: 'numeric', month: 'long' })
+})
+const dayState = computed(() => new Map((data.value?.day.routines ?? []).map(d => [d.id, d])))
+const isDone = (r: Routine) => dayState.value.get(r.id)?.done ?? false
+const weekDone = (r: Routine) => dayState.value.get(r.id)?.week_done ?? 0
 
 const mood = computed(() => {
   const p = data.value?.today_plan.pct ?? 0
@@ -43,28 +67,37 @@ const freq = (k: number) => k >= 7 ? t('hairDaily') : t('hairPerWeek', { n: k })
 const dur = (r: { duration_min: number | null, duration_max: number | null }) =>
   r.duration_min == null ? null : t('hairMin', { v: r.duration_max ? `${r.duration_min}–${r.duration_max}` : String(r.duration_min) })
 // a weekly routine whose target is already met this week (and not done today) steps back a little
-const weekMet = (r: Routine) => r.per_week < 7 && r.week_done >= r.per_week && !r.done_today
+const weekMet = (r: Routine) => r.per_week < 7 && weekDone(r) >= r.per_week && !isDone(r)
 
 // ---------- check / uncheck ----------
 const busy = ref<string | null>(null)
 async function toggle(r: Routine) {
   if (busy.value || !data.value) return
   busy.value = r.id
-  const done = !r.done_today
+  const date = sel.value
+  const st = data.value.day.routines.find(x => x.id === r.id)
+  const done = !st?.done
   // optimistic
-  r.done_today = done
-  r.week_done += done ? 1 : -1
+  const flip = (v: boolean) => { if (st) { st.done = v; st.week_done += v ? 1 : -1 } }
+  flip(done)
   try {
-    await $fetch('/api/hair/check', { method: 'PUT', body: { routine_id: r.id, done } })
-    if (done) toast.show(t('hairDoneToast', { name: r.name }), { action: { label: t('undo'), run: () => { const cur = data.value?.routines.find(x => x.id === r.id); if (cur?.done_today) toggle(cur) } } })
+    await $fetch('/api/hair/check', { method: 'PUT', body: { routine_id: r.id, date, done } })
+    if (done) {
+      const label = date === today.value ? t('hairDoneToast', { name: r.name }) : t('hairDoneToastOn', { name: r.name, day: rel.value === -1 ? t('yesterday').toLowerCase() : fmtDate(locale.value, date, { day: 'numeric', month: 'long' }) })
+      toast.show(label, { action: { label: t('undo'), run: () => undo(r.id, date) } })
+    }
     await refresh()
   }
   catch (e) {
-    r.done_today = !done
-    r.week_done += done ? -1 : 1
+    flip(!done)
     toast.show(errMsg(e, t('somethingWrong')))
   }
   finally { busy.value = null }
+}
+
+async function undo(id: string, date: string) {
+  try { await $fetch('/api/hair/check', { method: 'PUT', body: { routine_id: id, date, done: false } }); await refresh() }
+  catch (e) { toast.show(errMsg(e, t('somethingWrong'))) }
 }
 
 // ---------- add / edit sheet ----------
@@ -147,6 +180,10 @@ const maxChecks = computed(() => Math.max(1, data.value?.routines.length ?? 1, .
 const cols = computed(() => Math.min(15, rep.value?.days.length ?? 7))
 const cellTitle = (d: { date: string, checks: number }) =>
   `${new Date(`${d.date}T12:00:00Z`).toLocaleDateString(intlTag[locale.value], { day: 'numeric', month: 'short' })}: ${d.checks}`
+function pickCell(date: string) {
+  go(date === sel.value ? today.value : date)
+  if (import.meta.client) document.querySelector('.rt')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 useHead({ title: () => `${t('tabHair')} · ${t('appName')}` })
 </script>
@@ -182,27 +219,38 @@ useHead({ title: () => `${t('tabHair')} · ${t('appName')}` })
 
       <!-- routines -->
       <section class="rt card">
-        <h2 class="rt-h">{{ t('hairToday') }}</h2>
+        <div class="rt-h">
+          <h2>{{ t('hairToday') }}</h2>
+          <div class="daynav" role="group" :aria-label="t('hairPickDay')">
+            <button type="button" class="icon-btn" :aria-label="t('prevDay')" :disabled="rel <= -MAX_BACK" @click="go(addDays(sel, -1))"><Icon name="left" :size="18" /></button>
+            <span class="dlabel" :class="{ past: rel < 0 }" aria-live="polite">{{ dayTitle }}</span>
+            <button type="button" class="icon-btn" :aria-label="t('nextDay')" :disabled="rel >= 0" @click="go(addDays(sel, 1))"><Icon name="right" :size="18" /></button>
+          </div>
+        </div>
+        <p v-if="rel < 0" class="past-note">
+          <span>{{ t('hairPastNote') }}</span>
+          <button type="button" class="todaypill" @click="go(today)">{{ t('today') }}</button>
+        </p>
         <p v-if="!data.routines.length" class="empty muted">{{ t('hairEmpty') }}</p>
         <ul v-else class="rows">
-          <li v-for="r in data.routines" :key="r.id" class="row" :class="{ done: r.done_today, met: weekMet(r) }">
+          <li v-for="r in data.routines" :key="r.id" class="row" :class="{ done: isDone(r), met: weekMet(r) }">
             <button type="button" class="body" @click="openEdit(r)">
               <span class="nm">{{ r.name }}</span>
               <span class="meta">
                 <span class="tag"><Icon name="today" :size="13" />{{ freq(r.per_week) }}</span>
                 <span v-if="dur(r)" class="tag"><Icon name="clock" :size="13" />{{ dur(r) }}</span>
-                <span v-if="r.per_week < 7" class="cnt num">{{ r.week_done >= r.per_week ? t('hairWeekDone') : t('hairWeekCount', { done: r.week_done, target: r.per_week }) }}</span>
+                <span v-if="r.per_week < 7" class="cnt num">{{ weekDone(r) >= r.per_week ? t(rel < 0 && sel < data.week.from ? 'hairWeekDonePast' : 'hairWeekDone') : t('hairWeekCount', { done: weekDone(r), target: r.per_week }) }}</span>
               </span>
             </button>
             <button
-              type="button" class="tick" :aria-pressed="r.done_today" :aria-label="t('hairMark', { name: r.name })"
+              type="button" class="tick" :aria-pressed="isDone(r)" :aria-label="t('hairMark', { name: r.name })"
               :disabled="busy === r.id" @click="toggle(r)"
             >
               <Icon name="check" :size="18" />
             </button>
           </li>
         </ul>
-        <div v-if="freeTemplates.length && data.routines.length < 4" class="tpl">
+        <div v-if="rel === 0 && freeTemplates.length && data.routines.length < 4" class="tpl">
           <span class="tpl-h">{{ t('hairTemplates') }}</span>
           <div class="chips">
             <button v-for="tp in freeTemplates" :key="tp.key" type="button" class="chip" :disabled="!!adding" @click="addTemplate(tp)">
@@ -230,9 +278,14 @@ useHead({ title: () => `${t('tabHair')} · ${t('appName')}` })
             <div><b class="num">{{ rep.care_days }}</b><span>{{ t('hairReportDays') }}</span></div>
             <div><b class="num">{{ rep.checks }}</b><span>{{ t('hairReportChecks') }}</span></div>
           </div>
-          <div class="heat" :style="{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }" aria-hidden="true">
-            <span v-for="d in rep.days" :key="d.date" :title="cellTitle(d)" :style="{ '--a': d.checks ? 0.25 + 0.75 * d.checks / maxChecks : 0 }" :class="{ today: d.date === data.today }" />
+          <div class="heat" :style="{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }">
+            <button
+              v-for="d in rep.days" :key="d.date" type="button" :title="cellTitle(d)" :aria-label="cellTitle(d)"
+              :style="{ '--a': d.checks ? 0.25 + 0.75 * d.checks / maxChecks : 0 }"
+              :class="{ today: d.date === data.today, sel: d.date === sel && rel < 0 }" @click="pickCell(d.date)"
+            />
           </div>
+          <p class="heat-hint muted">{{ t('hairHeatHint') }}</p>
           <ul class="per">
             <li v-for="r in rep.routines" :key="r.id">
               <span class="pn">{{ r.name }}</span>
@@ -306,7 +359,16 @@ h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01
 .wk-of { font-size: var(--fs-xs); color: var(--ink-2); }
 
 /* routines */
-.rt { padding: var(--s-4) var(--s-4) var(--s-2); display: grid; gap: var(--s-2); }
+.rt { padding: var(--s-4) var(--s-4) var(--s-2); display: grid; gap: var(--s-2); scroll-margin-top: var(--s-4); }
+.rt-h { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.daynav { display: flex; align-items: center; margin-right: calc(-1 * var(--s-2)); }
+.daynav .icon-btn { width: 36px; height: 36px; }
+.daynav .icon-btn:disabled { opacity: .3; }
+.dlabel { min-width: 72px; text-align: center; font-size: var(--fs-sm); color: var(--ink-2); white-space: nowrap; }
+.dlabel::first-letter { text-transform: uppercase; }
+.dlabel.past { color: var(--accent-soft-ink); font-weight: var(--fw-medium); }
+.past-note { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--fs-xs); }
+.todaypill { flex: none; min-height: 28px; padding: 0 12px; border: 0; border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; }
 .rows { list-style: none; margin: 0; padding: 0; }
 .row { display: flex; align-items: center; gap: var(--s-3); min-height: 64px; border-top: 1px solid var(--line); }
 .body { flex: 1; min-width: 0; display: grid; gap: 4px; padding: var(--s-2) 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
@@ -338,8 +400,10 @@ h2 { font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.01
 .stats small { font-size: var(--fs-sm); color: var(--ink-3); font-weight: var(--fw-regular); }
 .stats span { font-size: var(--fs-xs); color: var(--ink-2); }
 .heat { display: grid; gap: 3px; }
-.heat span { aspect-ratio: 1; border-radius: 3px; background: color-mix(in srgb, var(--accent) calc(var(--a) * 100%), var(--track)); }
-.heat span.today { outline: 1.5px solid var(--ink-3); outline-offset: 1px; }
+.heat button { aspect-ratio: 1; padding: 0; border: 0; border-radius: 3px; cursor: pointer; background: color-mix(in srgb, var(--accent) calc(var(--a) * 100%), var(--track)); }
+.heat button.today { outline: 1.5px solid var(--ink-3); outline-offset: 1px; }
+.heat button.sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.heat-hint { font-size: var(--fs-2xs); margin-top: calc(-1 * var(--s-2)); }
 .per { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
 .per li { display: grid; grid-template-columns: 1fr auto; gap: 4px var(--s-2); }
 .pn { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -61,3 +61,18 @@ describe('today progress', () => {
     ] })).toEqual({ done: 1, due: 3, pct: 33 })
   })
 })
+
+describe('backfilling a missed day', () => {
+  it('a check added later for the missed day restores the streak', () => {
+    const days = ['2026-11-24', '2026-11-25', '2026-11-27', '2026-11-28']
+    expect(hairStreak(days, '2026-11-28').days).toBe(2)
+    expect(hairStreak([...days, '2026-11-26'], '2026-11-28').days).toBe(5)
+  })
+  it('week counts for a past day use that day\'s week', () => {
+    const logs = [{ routine_id: 'mask', date: '2026-11-18' }, { routine_id: 'mask', date: '2026-11-25' }]
+    const w = weekProgress([r('mask', 1)], logs, '2026-11-19')
+    expect(w.from).toBe('2026-11-16')
+    expect(w.routines[0]).toMatchObject({ done: 1, done_today: false })
+    expect(weekProgress([r('mask', 1)], logs, '2026-11-18').routines[0]!.done_today).toBe(true)
+  })
+})
