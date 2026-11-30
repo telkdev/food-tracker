@@ -56,6 +56,7 @@ export async function getReport(uid: string, from: string, to: string) {
     meta: {
       name: await userDisplayName(uid).catch(() => null),
       goal_type: s.goalType,
+      report_lang: s.reportLang,
       generated: today,
     },
   }

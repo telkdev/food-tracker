@@ -1,5 +1,5 @@
 /**
- * GET /api/report.pdf?from=YYYY-MM-DD&to=YYYY-MM-DD&lang=ru|uk|en&details=1
+ * GET /api/report.pdf?from=YYYY-MM-DD&to=YYYY-MM-DD&lang=uk|ru|en&details=1 (lang defaults to the user's report language setting)
  * A4 PDF for a coach: summary, charts, daily table, top foods, weight, optional food diary.
  */
 export default defineEventHandler(async (event) => {
@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const uid = uidOf(event)
   const [{ report, entries, meta }, fonts] = await Promise.all([getReport(uid, q.from, q.to), reportFonts()])
   const pdf = await renderReportPdf(report, {
-    locale: q.lang ?? 'ru',
+    locale: q.lang ?? meta.report_lang,
     name: meta.name,
     goalType: meta.goal_type,
     details: q.details === '1',

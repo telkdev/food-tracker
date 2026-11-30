@@ -58,6 +58,8 @@ export const goalsSchema = z.object({
   water_goal_ml: z.number().int().min(500).max(6000).nullable().optional(),
   /** visible to other users in the Rating tab */
   show_in_rating: z.boolean().optional(),
+  /** language of the coach PDF report */
+  report_lang: z.enum(['uk', 'ru', 'en']).optional(),
 })
 
 export const prefKeySchema = z.string().regex(/^[a-z0-9_]{1,40}$/, 'key: 1–40 chars of a-z, 0-9, _')

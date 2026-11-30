@@ -127,6 +127,13 @@
       "when": 1794170000000,
       "tag": "0017_hair_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1794180000000,
+      "tag": "0018_report_lang",
+      "breakpoints": true
     }
   ]
 }
