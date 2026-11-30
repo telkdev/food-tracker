@@ -56,6 +56,21 @@ async function toggleRating() {
   finally { ratingBusy.value = false }
 }
 
+// ---------- coach report language (separate from the UI language, default Ukrainian) ----------
+const reportLang = ref<'uk' | 'ru' | 'en'>('uk')
+watch(data, (s) => { if (s?.reportLang) reportLang.value = s.reportLang }, { immediate: true })
+async function setReportLang(l: 'uk' | 'ru' | 'en') {
+  if (l === reportLang.value) return
+  const prev = reportLang.value
+  reportLang.value = l
+  try {
+    await $fetch('/api/settings', { method: 'PATCH', body: { report_lang: l } })
+    if (settings.value) settings.value = { ...settings.value, reportLang: l }
+    toast.show(t('reportLangSaved'))
+  }
+  catch (e) { reportLang.value = prev; toast.show(errMsg(e, t('somethingWrong'))) }
+}
+
 // ---------- streak carried over from another app ----------
 const sc = reactive({ days: '', until: '' })
 watch(data, (s) => { if (s) Object.assign(sc, { days: s.streakCarryDays ? String(s.streakCarryDays) : '', until: s.streakCarryUntil ?? '' }) }, { immediate: true })
@@ -286,6 +301,13 @@ useHead({ title: () => `${t('settingsTitle')} · ${t('appName')}` })
         <button type="button" :aria-pressed="langPref === 'uk'" lang="uk" aria-label="Українська" title="Українська" @click="setLang('uk')">Укр</button>
         <button type="button" :aria-pressed="langPref === 'en'" lang="en" aria-label="English" title="English" @click="setLang('en')">Eng</button>
       </div>
+      <h3 id="report-lang" class="ll sub">{{ t('reportLangTitle') }}</h3>
+      <div class="seg" role="group" :aria-label="t('reportLangTitle')">
+        <button type="button" :aria-pressed="reportLang === 'uk'" lang="uk" aria-label="Українська" title="Українська" @click="setReportLang('uk')">Укр</button>
+        <button type="button" :aria-pressed="reportLang === 'ru'" lang="ru" aria-label="Русский" title="Русский" @click="setReportLang('ru')">Рус</button>
+        <button type="button" :aria-pressed="reportLang === 'en'" lang="en" aria-label="English" title="English" @click="setReportLang('en')">Eng</button>
+      </div>
+      <p class="hint">{{ t('reportLangHint') }}</p>
     </section>
 
     <section class="card group">
@@ -339,6 +361,7 @@ useHead({ title: () => `${t('settingsTitle')} · ${t('appName')}` })
 .line + .line { border-top: 1px solid var(--line); padding-top: var(--s-2); }
 .ll { display: flex; align-items: center; gap: 6px; font-weight: var(--fw-regular); flex-wrap: wrap; }
 .ll small { color: var(--ink-3); font-weight: var(--fw-regular); font-size: var(--fs-xs); width: 100%; padding-left: 14px; }
+.ll.sub { margin-top: var(--s-2); font-size: var(--fs-sm); color: var(--ink-2); scroll-margin-top: 80px; }
 .iv { display: flex; align-items: center; gap: 6px; }
 .iv .input { width: 88px; text-align: right; min-height: 44px; }
 .iv .input.date { width: auto; text-align: left; }

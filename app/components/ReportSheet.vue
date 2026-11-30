@@ -7,7 +7,12 @@ import { addDays, diffDays, errMsg } from '~/utils/format'
 
 const props = defineProps<{ open: boolean, today: string }>()
 const emit = defineEmits<{ close: [] }>()
-const { t, n, locale } = useT()
+const { t, n } = useT()
+const { settings, load: loadSettings } = useSettings()
+/** PDF language is a per-user setting (Settings → report language), not the UI language */
+const reportLang = computed<'uk' | 'ru' | 'en'>(() => settings.value?.reportLang ?? 'uk')
+const LANG_NAME = { uk: 'Українська', ru: 'Русский', en: 'English' } as const
+watch(() => props.open, (o) => { if (o && !settings.value) loadSettings().catch(() => {}) }, { immediate: true })
 
 type Preset = 'last7' | 'prevWeek' | 'last30' | 'thisMonth' | 'prevMonth' | 'custom'
 const PRESETS: { id: Preset, key: Parameters<typeof t>[0] }[] = [
@@ -76,7 +81,7 @@ onMounted(() => {
 const ready = ref<File | null>(null)
 const preparing = ref(false)
 const prepError = ref('')
-const wantKey = computed(() => `${period.value.from}|${period.value.to}|${details.value ? 1 : 0}|${locale.value}`)
+const wantKey = computed(() => `${period.value.from}|${period.value.to}|${details.value ? 1 : 0}|${reportLang.value}`)
 let readyKey = ''
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -90,7 +95,7 @@ async function prepare() {
   try {
     const { from, to } = period.value
     const blob = await $fetch<Blob>('/api/report.pdf', {
-      query: { from, to, lang: locale.value, details: details.value ? '1' : '0' },
+      query: { from, to, lang: reportLang.value, details: details.value ? '1' : '0' },
       responseType: 'blob',
     })
     if (key !== wantKey.value) return
@@ -177,6 +182,7 @@ function onDownload() {
         </p>
       </div>
       <p class="hint">{{ t('reportHint') }}</p>
+      <p class="hint">{{ t('reportLangIs') }}: <span :lang="reportLang">{{ LANG_NAME[reportLang] }}</span> · <NuxtLink to="/settings#report-lang" class="link" @click="emit('close')">{{ t('reportLangChange') }}</NuxtLink></p>
     </div>
   </BottomSheet>
 </template>

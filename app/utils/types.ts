@@ -101,6 +101,8 @@ export interface Settings {
   water_auto?: { ml: number, basis: 'weight' | 'sex' | 'default', training_day_extra_ml: number }
   /** others can see me in the Rating tab */
   showInRating?: boolean
+  /** language of the coach PDF report */
+  reportLang?: 'uk' | 'ru' | 'en'
 }
 
 export type RatingPeriod = 'today' | 'yesterday' | 'week'

@@ -129,6 +129,8 @@ export const settings = pgTable('settings', {
   waterGoalMl: integer('water_goal_ml'),
   // Rating tab: others can see my day totals and foods. Default on (Vasyl's call); each user can turn it off.
   showInRating: boolean('show_in_rating').notNull().default(true),
+  // Language of the coach PDF report (and MCP get_report's pdf_url), independent of the UI language. Vasyl, 2026-11-30: Ukrainian by default.
+  reportLang: text('report_lang', { enum: ['uk', 'ru', 'en'] }).notNull().default('uk'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, t => [
   check('settings_kcal_goal_range', sql`${t.kcalGoal} between 800 and 8000`),
@@ -141,6 +143,7 @@ export const settings = pgTable('settings', {
   check('settings_training_days', sql`${t.trainingDays} between 0 and 7`),
   check('settings_experience', sql`${t.experience} in ('new', 'returning', 'trained')`),
   check('settings_water_goal', sql`${t.waterGoalMl} between 500 and 6000`),
+  check('settings_report_lang', sql`${t.reportLang} in ('uk', 'ru', 'en')`),
 ])
 
 /** Body weight, one value per local day (a new weigh-in the same day replaces it). */

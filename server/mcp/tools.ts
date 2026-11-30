@@ -357,19 +357,21 @@ export function buildMcpServer(uid: string) {
       'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, top foods by kcal and by protein,',
       'weight change, and per-day totals. pdf_url downloads the same report as a PDF in a browser where he is logged in to the app;',
       'in the app it is Week → "PDF-отчёт", which can share it straight to Telegram. Use this when he asks for a report or a summary for his coach.',
+      'The PDF is in his report language (Settings → report language, Ukrainian by default, returned as report_lang); pass lang only when he asks for another language this time.',
     ].join(' '),
     inputSchema: {
       from: z.string().describe('YYYY-MM-DD, first day'),
       to: z.string().describe('YYYY-MM-DD, last day (clamped to today)'),
+      lang: z.enum(['uk', 'ru', 'en']).optional().describe('PDF language for this one report; omit to use his setting'),
     },
     annotations: { readOnlyHint: true },
-  }, tool('get_report', async ({ from, to }: { from: string, to: string }) => {
+  }, tool('get_report', async ({ from, to, lang }: { from: string, to: string, lang?: 'uk' | 'ru' | 'en' }) => {
     const f = parseOr400(isoDate, from)
     const t = parseOr400(isoDate, to)
     const { report: r, meta } = await getReport(uid, f, t)
     const origin = (useRuntimeConfig().siteUrl || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '')
     return {
-      name: meta.name, goal_type: meta.goal_type, from: r.from, to: r.to,
+      name: meta.name, goal_type: meta.goal_type, report_lang: meta.report_lang, from: r.from, to: r.to,
       period_days: r.period_days, logged_days: r.logged_days, full_days: r.full_days, partial_days: r.partial_days,
       goal: { kcal: r.goal.kcal, p: r.goal.p, f: r.goal.f, c: r.goal.c, water_ml: r.goal.water_ml, ...(r.goal.p_suggested ? { p_from_profile: true } : {}) },
       avg: r.avg, energy_pct: r.energy_pct, adherence: r.adherence, extras: r.extras, water: r.water,
@@ -380,7 +382,7 @@ export function buildMcpServer(uid: string) {
       ...(r.weight ? { weight: { start: r.weight.start, end: r.weight.end, change_kg: r.weight.change, per_week_kg: r.weight.per_week, weigh_ins: r.weight.weigh_ins } } : {}),
       days: r.days.filter(d => d.logged).map(d => [d.date, d.kcal, d.p, d.f, d.c, d.water_ml, d.partial ? 1 : 0]),
       days_format: '[date, kcal, p, f, c, water ml, partial]',
-      pdf_url: `${origin}/api/report.pdf?from=${r.from}&to=${r.to}&lang=ru&details=1`,
+      pdf_url: `${origin}/api/report.pdf?from=${r.from}&to=${r.to}&lang=${lang ?? meta.report_lang}&details=1`,
     }
   }))
 

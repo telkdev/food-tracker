@@ -94,7 +94,7 @@ describe('renderReportPdf', () => {
       weights: [{ date: '2026-10-14', kg: 92.3 }, { date: '2026-10-25', kg: 91.8 }, { date: '2026-11-08', kg: 91.1 }, { date: '2026-11-15', kg: 90.9 }],
     }))
     for (const locale of ['ru', 'uk', 'en'] as const) {
-      const pdf = await renderReportPdf(r, { locale, name: 'Вася', goalType: 'recomp', details: locale === 'ru', entries, fonts })
+      const pdf = await renderReportPdf(r, { locale, name: 'Вася', goalType: 'recomp', details: locale !== 'en', entries, fonts })
       expect(pdf.subarray(0, 5).toString()).toBe('%PDF-')
       if (process.env.REPORT_OUT) writeFileSync(`${process.env.REPORT_OUT}/report-${locale}.pdf`, pdf)
     }
