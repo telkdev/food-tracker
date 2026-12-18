@@ -417,39 +417,3 @@ export const googleSync = pgTable('google_sync', {
   check('google_sync_kind', sql`${t.kind} in ('food', 'water')`),
   index('google_sync_user_date_idx').on(t.userId, t.date),
 ])
-
-// ---------- Medicine drawer map (tab «Аптечка», only shared/medkit.ts MEDKIT_USERS) ----------
-// One map for the household: no user_id, Vasyl and Nadia see and edit the same drawer.
-
-/** A compartment of the drawer: column 1..3 (left to right), pos = order from the top inside the column. */
-export const medSpots = pgTable('med_spots', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  col: integer('col').notNull(),
-  pos: integer('pos').notNull(),
-  name: text('name').notNull(),
-  note: text('note'),
-  ...timestamps,
-}, t => [
-  check('med_spots_col', sql`${t.col} between 1 and 3`),
-  check('med_spots_pos', sql`${t.pos} between 1 and 50`),
-  check('med_spots_name', sql`length(${t.name}) between 1 and 60`),
-])
-
-/** Something in a compartment. A compartment can be deleted only when it is empty (checked in code, FK restricts too). */
-export const medItems = pgTable('med_items', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  spotId: uuid('spot_id').notNull().references(() => medSpots.id, { onDelete: 'restrict' }),
-  name: text('name').notNull(),
-  // what it is for, in his words: "от аллергии", "при спазмах"
-  purpose: text('purpose'),
-  expiresOn: date('expires_on', { mode: 'string' }),
-  note: text('note'),
-  addedBy: text('added_by'),
-  ...timestamps,
-}, t => [
-  check('med_items_name', sql`length(${t.name}) between 1 and 80`),
-  check('med_items_text', sql`(${t.purpose} is null or length(${t.purpose}) <= 120) and (${t.note} is null or length(${t.note}) <= 300)`),
-  index('med_items_spot_idx').on(t.spotId),
-])
-export type MedSpot = typeof medSpots.$inferSelect
-export type MedItem = typeof medItems.$inferSelect
