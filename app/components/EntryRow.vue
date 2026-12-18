@@ -3,6 +3,8 @@ import type { Entry } from '~/utils/types'
 const props = defineProps<{ entry: Entry }>()
 defineEmits<{ open: [Entry] }>()
 const { t, n } = useT()
+const CAT = { healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', sweet: 'catSweet', processed: 'catProcessed' } as const
+const catLabel = computed(() => props.entry.category ? t(CAT[props.entry.category]) : '')
 const approx = computed(() => props.entry.source === 'estimate')
 // written by a connected person (or by me into their diary)
 const conns = useConnections()
@@ -19,6 +21,7 @@ const by = computed(() => {
     <span class="main">
       <span class="name">{{ entry.name }}</span>
       <span class="meta">
+        <i v-if="entry.category" class="cdot" :class="`c-${entry.category}`" :title="catLabel" :aria-label="catLabel" role="img" />
         <span class="num grams">{{ n(entry.grams, 1) }} {{ t('g') }}</span>
         <SourceBadge :source="entry.source" />
         <span v-if="by" class="by">{{ by }}</span>
@@ -42,6 +45,12 @@ const by = computed(() => {
 .main { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .name { font-weight: var(--fw-book); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .meta { display: flex; align-items: center; gap: var(--s-2); color: var(--ink-3); font-size: var(--fs-xs); min-width: 0; }
+.cdot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.c-healthy { background: var(--cat-healthy); }
+.c-regular { background: var(--cat-regular); }
+.c-fastfood { background: var(--cat-fastfood); }
+.c-sweet { background: var(--cat-sweet); }
+.c-processed { background: var(--cat-processed); }
 .grams { white-space: nowrap; flex: none; color: var(--ink-2); }
 .by { white-space: nowrap; flex: none; color: var(--accent-soft-ink); }
 .note { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

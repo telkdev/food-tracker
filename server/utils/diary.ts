@@ -2,6 +2,7 @@ import { and, asc, between, desc, eq, ilike, inArray, lte, or, sql } from 'drizz
 import type { Entry, Product, Settings } from '../db/schema'
 import { computeStreak, type Streak } from './streak'
 import { EXTRA_KEYS, fillExtras100, type ExtraKey } from '../../shared/nutrientDefaults'
+import { categoryKcal, foodCategory } from '../../shared/foodCategory'
 
 const r1 = (n: number) => Math.round(n * 10) / 10
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -57,6 +58,11 @@ export function entryExtras(e: ExtrasRow): Record<ExtraKey, number> & { est: Ext
   return { fiber: g('fiber', 2), sugar: g('sugar', 2), salt: g('salt', 3), est: estimated }
 }
 
+/** Category of one entry (healthy, fast food, sweet…), from its name and per-100 g values; see shared/foodCategory.ts. */
+export function entryCategory(e: Pick<Entry, 'name' | 'kcal100' | 'c100' | 'sugar100'>) {
+  return foodCategory({ name: e.name, kcal: e.kcal100, c: e.c100, sugar: e.sugar100 })
+}
+
 function publicEntry(e: Entry) {
   const x = entryExtras(e)
   return {
@@ -67,6 +73,7 @@ function publicEntry(e: Entry) {
     fiber: x.fiber, sugar: x.sugar, salt: x.salt,
     // which of fiber / sugar / salt are estimated by food type (not from a label or database)
     ...(x.est.length ? { extras_est: x.est } : {}),
+    category: entryCategory(e),
     source: e.source, note: e.note, product_id: e.productId, logged_at: e.loggedAt,
     ...(e.loggedBy ? { logged_by: e.loggedBy } : {}),
   }
@@ -150,6 +157,8 @@ export async function getDay(uid: string, date?: string) {
     // fiber / sugar / salt: grams and the share of kcal they are known for; goal = daily reference values
     extras: extrasTotals(rows),
     extras_goal: extrasGoal(s.kcalGoal),
+    // kcal per food category (healthy, regular, fast food, sweet, processed)
+    categories: categoryKcal(rows.map(r => ({ kcal: r.kcal, category: entryCategory(r) }))),
     // kcal from guessed entries (source "estimate"): how approximate the day total is
     estimate_kcal: totals(rows.filter(r => r.source === 'estimate')).kcal,
     remaining_kcal: r1(s.kcalGoal - t.kcal),
