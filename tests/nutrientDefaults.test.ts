@@ -6,6 +6,9 @@ const est = (name: string, kcal: number, c: number) => estimateExtras({ name, kc
 describe('food type from the name', () => {
   it.each([
     ['Szynka wieprzowa Basiuni (шинка)', 'cured-meat'],
+    ['Шинка Sokołów Basiuni, 2 кусочка', 'cured-meat'],
+    ['Sok pomarańczowy', 'sweet-drink'],
+    ['апельсиновый сок', 'sweet-drink'],
     ['Ser Rajski z dziurami plasterkowany (сыр)', 'cheese'],
     ['сыр Favita салатно-бутербродный (Mlekovita)', 'cheese'],
     ['Twaróg chudy Auchan (творог обезжиренный)', 'dairy'],

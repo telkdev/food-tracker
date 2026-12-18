@@ -6,6 +6,8 @@ export type ProductSource = 'label' | 'off' | 'generic' | 'estimate'
 /** fiber / sugar (total sugars) / salt are optional: left out when unknown */
 export interface Per100 { kcal: number, p: number, f: number, c: number, fiber?: number, sugar?: number, salt?: number }
 export type ExtraKey = 'fiber' | 'sugar' | 'salt'
+export type FoodCategory = 'healthy' | 'regular' | 'fastfood' | 'sweet' | 'processed'
+export const FOOD_CATEGORIES: FoodCategory[] = ['healthy', 'regular', 'fastfood', 'sweet', 'processed']
 /** grams eaten and the share of the day's kcal they are known for (0–1) */
 export type Extras = Record<ExtraKey, { g: number, coverage: number }>
 export interface Totals { kcal: number, p: number, f: number, c: number }
@@ -29,6 +31,8 @@ export interface Entry {
   salt?: number
   /** which of fiber / sugar / salt are estimated by food type, not real values */
   extras_est?: ExtraKey[]
+  /** healthy, regular, fast food, sweet or processed (guessed from name and values on the server) */
+  category?: FoodCategory
   source: EntrySource
   note: string | null
   product_id: string | null
@@ -42,6 +46,8 @@ export interface Day {
   extras?: Extras
   /** daily reference values: fiber minimum, sugar and salt limits */
   extras_goal?: Record<ExtraKey, number>
+  /** kcal eaten per food category */
+  categories?: Record<FoodCategory, number>
   remaining_kcal: number
   estimate_kcal?: number
   streak?: Streak

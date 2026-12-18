@@ -22,7 +22,7 @@ type V = number | { c: number, min?: number, max?: number }
 interface FoodType { type: string, re: RegExp, fiber: V, sugar: V, salt: V }
 
 // A stem matches at the start of a word (JS \b doesn't know Cyrillic, hence the lookbehind).
-const w = (stems: string) => new RegExp(`(?<!\\p{L})(?:${stems})`, 'iu')
+export const w = (stems: string) => new RegExp(`(?<!\\p{L})(?:${stems})`, 'iu')
 
 /** First match wins, so composite dishes and sauces come before their ingredients. */
 export const FOOD_TYPES: FoodType[] = [
@@ -41,11 +41,11 @@ export const FOOD_TYPES: FoodType[] = [
   { type: 'guacamole', re: w('гуакамоле|guacamole|хумус|humm?us'), fiber: 5, sugar: { c: 0.2 }, salt: 0.7 },
   { type: 'sauce', re: w('соус|подлив|sos|sauce|pesto|песто'), fiber: 1, sugar: { c: 0.55 }, salt: 1.1 },
   // drinks with sugar
-  { type: 'sweet-drink', re: w('сок|кола|лимонад|какао|горяч\\p{L}* шоколад|газировк|компот|морс|sok|napój|cola|juice|soda|lemonade|hot chocolate|cocoa'), fiber: { c: 0.03 }, sugar: { c: 0.9 }, salt: 0.05 },
+  { type: 'sweet-drink', re: w('сок(?:а|и|ом)?(?!\\p{L})|кола|лимонад|какао|горяч\\p{L}* шоколад|газировк|компот|морс|sok(?:u|i|iem)?(?!\\p{L})|napój|cola|juice|soda|lemonade|hot chocolate|cocoa'), fiber: { c: 0.03 }, sugar: { c: 0.9 }, salt: 0.05 },
   // protein powder before sweets ("Whey, шоколад")
   { type: 'protein-powder', re: w('протеин|whey|białko serwatk|odżywk|protein'), fiber: 1, sugar: { c: 0.5 }, salt: 0.5 },
   // sweets: before milk ("молочный шоколад") and nuts ("батончик с арахисом")
-  { type: 'sweets', re: w('торт(?!ил)|тирамису|эклер|пирог|пирожн|печень[еяю]|шоколад|конфет|батончик|пралине|слойк|круассан|пончик|донат|вафл|мороже|десерт|кекс|маффин|чизкейк|зефир|мармелад|халв|ciast|czekolad|baton|cukierk|wafel|wafl|lody|pączek|drożdżówk|knoppers|cake|cookie|biscuit|donut|croissant|chocolate|candy|brownie|muffin|ice cream|dessert'), fiber: { c: 0.04, min: 1 }, sugar: { c: 0.6 }, salt: 0.3 },
+  { type: 'sweets', re: w('торт(?!ил)|тирамису|эклер|пирог|пирожн|печень[еяю]|шоколад|конфет|батончик|пралине|слойк|круассан|пончик|донат|вафл|мороже|десерт|кекс|маффин|чизкейк|зефир|мармелад|халв|ciast|czekolad|baton|cukierk|wafel|wafl|lody|pączek|drożdżówk|knoppers|ptyś|ptys|góralk|goralk|prince polo|cake|cookie|biscuit|donut|croissant|chocolate|candy|brownie|muffin|ice cream|dessert'), fiber: { c: 0.04, min: 1 }, sugar: { c: 0.6 }, salt: 0.3 },
   { type: 'sugar', re: w('мёд|мед|сахар|варень|джем|повидл|сироп|miód|cukier|dżem|syrop|honey|sugar|jam|syrup'), fiber: { c: 0.01 }, sugar: { c: 0.95 }, salt: 0 },
   { type: 'chips', re: w('чипс|сухарик|крекер|попкорн|paluszk|chips|chipsy|crisps|cracker|popcorn|pretzel|lay\'s'), fiber: 4, sugar: { c: 0.04 }, salt: 1.4 },
   // potato before dairy ("пюре с молоком и маслом")

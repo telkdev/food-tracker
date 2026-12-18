@@ -4,9 +4,9 @@ import { hasHair } from '../../shared/hair'
 
 // Compact output: no indentation, rounded numbers, empty fields dropped. Every char here lands in Claude's context.
 const r1 = (n: number | null | undefined) => n == null ? n : Math.round(n * 10) / 10
-type AnyEntry = { id: string, meal?: string, name: string, grams: number, kcal: number | null, p: number | null, f: number | null, c: number | null, source: string, note?: string | null }
+type AnyEntry = { id: string, meal?: string, name: string, grams: number, kcal: number | null, p: number | null, f: number | null, c: number | null, source: string, note?: string | null, category?: string }
 const slimEntry = (e: AnyEntry) => ({
-  id: e.id, name: e.name, g: e.grams, kcal: r1(e.kcal), p: r1(e.p), f: r1(e.f), c: r1(e.c), src: e.source, ...(e.note ? { note: e.note } : {}),
+  id: e.id, name: e.name, g: e.grams, kcal: r1(e.kcal), p: r1(e.p), f: r1(e.f), c: r1(e.c), src: e.source, ...(e.category ? { cat: e.category } : {}), ...(e.note ? { note: e.note } : {}),
 })
 type Day = Awaited<ReturnType<typeof getDay>>
 const slimStreak = (k: Day['streak']) => ({ days: k.days, today_logged: k.today_logged, ...(k.milestone ? { milestone: true } : {}) })
@@ -25,6 +25,8 @@ const slimDay = (d: Day) => ({
   ...(d.goal.p || d.goal.f || d.goal.c ? { macro_goals: { p: d.goal.p, f: d.goal.f, c: d.goal.c } } : {}),
   meals: Object.fromEntries(Object.entries(d.meals).filter(([, m]) => m.entries.length)
     .map(([k, m]) => [k, { kcal: m.totals.kcal, entries: m.entries.map(slimEntry) }])),
+  // kcal per food category, eaten ones only
+  ...(d.totals.kcal > 0 ? { kcal_by_category: Object.fromEntries(Object.entries(d.categories).filter(([, v]) => v > 0)) } : {}),
   ...(d.water.logs.length ? { water_logs: d.water.logs.map(w => [w.id, w.ml]) } : {}),
 })
 
@@ -188,7 +190,7 @@ export function buildMcpServer(uid: string) {
 
   server.registerTool('get_day', {
     title: 'Get a diary day',
-    description: 'Entries grouped by meal (empty meals omitted; g = grams, src = source), totals, goal and kcal left for one day (default today), and the current streak (as of today, whatever date is asked).',
+    description: 'Entries grouped by meal (empty meals omitted; g = grams, src = source, cat = food category guessed from name and values: healthy, regular, fastfood, sweet, processed), kcal_by_category, totals, goal and kcal left for one day (default today), and the current streak (as of today, whatever date is asked).',
     inputSchema: { date: date.optional(), for_user: forUser },
     annotations: { readOnlyHint: true },
   }, tool('get_day', async ({ date, for_user }: { date?: string, for_user?: string }) => {

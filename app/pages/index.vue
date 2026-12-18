@@ -400,6 +400,8 @@ const greeting = computed(() => {
 
         <NutrientExtras v-if="day.extras && day.extras_goal" :extras="day.extras" :goal="day.extras_goal" :kcal="day.totals.kcal" @open="k => sourceKey = k" />
 
+        <FoodCategories v-if="day.categories" :categories="day.categories" />
+
         <MealSection v-for="m in MEALS" :id="`sec-${m}`" :key="m" class="msec" :meal="m" :data="day.meals[m]" @add="openAdd" @open="openEdit" @save="saveUsual" />
 
         <p v-if="anyOff" class="attribution foot">{{ t('offAttribution') }}</p>
