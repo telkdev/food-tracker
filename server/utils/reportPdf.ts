@@ -3,6 +3,7 @@
  * 512 MB and a cold start, Chromium alone would eat most of both). Fonts: Onest TTF (Cyrillic),
  * bundled as server assets. A4 portrait, vector charts, light theme only (it gets printed).
  */
+import { FOOD_CATEGORIES } from '../../shared/foodCategory'
 import PDFDocument from 'pdfkit'
 import type { Report, ReportEntry, ReportMeal } from './reportSummary'
 import { REPORT_MEALS } from './reportSummary'
@@ -26,6 +27,7 @@ const STR = {
     estimate: 'Записано «на глаз»', estimateHint: 'доля ккал без этикетки',
     chartKcal: 'Калории по дням', chartP: 'Белок по дням, г', goalLine: 'цель', partialDay: 'неполный день', overDay: 'больше цели',
     energy: 'Энергия из БЖУ (в среднем)', mealShare: 'Калории по приёмам пищи',
+    cats: 'Качество еды (доля калорий)', healthy: 'Полезное', regular: 'Обычное', fastfood: 'Фастфуд', sweet: 'Сладкое', processed: 'Снеки, колбасы', lessHealthy: 'Больше всего калорий из фастфуда, сладкого и снеков', ffDays: (a: number, b: number) => `фастфуд в ${a} из ${b} дн.`,
     breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус',
     daily: 'По дням', date: 'Дата', est: 'На глаз',
     topKcal: 'Основные источники калорий', topP: 'Основные источники белка', food: 'Продукт', times: 'Раз', share: '% ккал', pShare: '% белка',
@@ -53,6 +55,7 @@ const STR = {
     estimate: 'Записано «на око»', estimateHint: 'частка ккал без етикетки',
     chartKcal: 'Калорії по днях', chartP: 'Білок по днях, г', goalLine: 'ціль', partialDay: 'неповний день', overDay: 'більше цілі',
     energy: 'Енергія з БЖВ (в середньому)', mealShare: 'Калорії за прийомами їжі',
+    cats: 'Якість їжі (частка калорій)', healthy: 'Корисне', regular: 'Звичайне', fastfood: 'Фастфуд', sweet: 'Солодке', processed: 'Снеки, ковбаси', lessHealthy: 'Найбільше калорій з фастфуду, солодкого і снеків', ffDays: (a: number, b: number) => `фастфуд у ${a} з ${b} дн.`,
     breakfast: 'Сніданок', lunch: 'Обід', dinner: 'Вечеря', snack: 'Перекус',
     daily: 'По днях', date: 'Дата', est: 'На око',
     topKcal: 'Основні джерела калорій', topP: 'Основні джерела білка', food: 'Продукт', times: 'Разів', share: '% ккал', pShare: '% білка',
@@ -80,6 +83,7 @@ const STR = {
     estimate: 'Logged by estimate', estimateHint: 'share of kcal, no label',
     chartKcal: 'Calories by day', chartP: 'Protein by day, g', goalLine: 'goal', partialDay: 'partial day', overDay: 'over goal',
     energy: 'Energy from macros (average)', mealShare: 'Calories by meal',
+    cats: 'Food quality (share of kcal)', healthy: 'Healthy', regular: 'Regular', fastfood: 'Fast food', sweet: 'Sweets', processed: 'Snacks, sausages', lessHealthy: 'Most kcal from fast food, sweets and snacks', ffDays: (a: number, b: number) => `fast food on ${a} of ${b} days`,
     breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack',
     daily: 'By day', date: 'Date', est: 'Est.',
     topKcal: 'Top calorie sources', topP: 'Top protein sources', food: 'Food', times: 'Times', share: '% kcal', pShare: '% protein',
@@ -107,6 +111,8 @@ const C = {
   ink: '#1d1b17', ink2: '#5c574d', ink3: '#6c665b', line: '#e4dfd3', track: '#ece8de', paper: '#faf8f3',
   accent: '#2e6a4e', accentSoft: '#cfe0d4', over: '#a84f37', overSoft: '#e9c4b6',
   protein: '#a35d84', fat: '#a07c2e', carbs: '#4f80ad', water: '#3a86b0', partial: '#cfc9bc',
+  // food categories, as on Today (tokens.css --cat-*)
+  healthy: '#4f7f3f', regular: '#c4beb2', fastfood: '#c8702a', sweet: '#b25d6e', processed: '#7d6aa0',
 }
 
 export interface ReportFonts { regular: Buffer, medium: Buffer, bold: Buffer }
@@ -304,6 +310,50 @@ export function renderReportPdf(r: Report, o: RenderOptions): Promise<Buffer> {
     const mealColors: Record<ReportMeal, string> = { breakfast: '#2e6a4e', lunch: '#6f9a7f', dinner: '#a8c4b0', snack: '#c9a46a' }
     stackBar(M + half + 20, s.mealShare, REPORT_MEALS.map(m => ({ label: s[m], pct: r.meal_share[m], color: mealColors[m] })))
     y += 64
+
+    // ---------- food categories: full-width bar, legend, then the fast food / sweets / snacks that weigh most ----------
+    const cats = r.categories
+    const shown = FOOD_CATEGORIES.filter(c => cats.pct[c] > 0)
+    if (shown.length) {
+      ensure(70 + cats.top_less_healthy.length * 13)
+      text(s.cats, M, y, { font: 'M', size: 10 })
+      text(s.ffDays(cats.fastfood_days, r.logged_days), M, y + 1, { size: 7.5, color: C.ink3, width: W, align: 'right' })
+      y += 18
+      const total = shown.reduce((a, c) => a + cats.pct[c], 0) || 1
+      let bx = M
+      for (const c of shown) {
+        const w = cats.pct[c] / total * W
+        doc.rect(bx, y, w, 12).fillColor(C[c]).fill()
+        bx += w
+      }
+      y += 20
+      let tx = M
+      for (const c of shown) {
+        const lbl = `${s[c]} ${cats.pct[c]}%`
+        doc.rect(tx, y + 1, 7, 7).fillColor(C[c]).fill()
+        text(lbl, tx + 10, y, { size: 7.5, color: C.ink2 })
+        tx += 18 + doc.font('R').fontSize(7.5).widthOfString(lbl)
+      }
+      y += 18
+      if (cats.top_less_healthy.length) {
+        text(s.lessHealthy, M, y, { font: 'M', size: 8.5, color: C.ink2 })
+        y += 14
+        const fit = (t: string, w: number) => {
+          doc.font('R').fontSize(8)
+          if (doc.widthOfString(t) <= w) return t
+          while (t.length > 1 && doc.widthOfString(`${t}…`) > w) t = t.slice(0, -1)
+          return `${t.trimEnd()}…`
+        }
+        for (const f of cats.top_less_healthy) {
+          doc.rect(M, y + 2, 6, 6).fillColor(C[f.category]).fill()
+          text(fit(f.name, W - 150), M + 12, y, { size: 8 })
+          text(`${nf(f.times)}×`, M + W - 130, y, { size: 8, color: C.ink2, width: 40, align: 'right' })
+          text(`${nf(f.kcal_share, 1)}% ${s.kcal}`, M + W - 80, y, { size: 8, color: C.ink2, width: 80, align: 'right' })
+          y += 13
+        }
+      }
+      y += 8
+    }
 
     // ---------- daily table ----------
     type Col = { h: string, w: number, align?: 'left' | 'right', get: (d: Report['days'][number]) => string }

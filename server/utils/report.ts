@@ -38,7 +38,7 @@ export async function getReport(uid: string, from: string, to: string) {
     return {
       date: r.date, meal: r.meal as ReportMeal, name: r.name, key: r.productId, grams: r.grams,
       kcal: r.kcal ?? 0, p: r.p ?? 0, f: r.f ?? 0, c: r.c ?? 0,
-      fiber: x.fiber, sugar: x.sugar, salt: x.salt, est: x.est, source: r.source,
+      fiber: x.fiber, sugar: x.sugar, salt: x.salt, est: x.est, category: entryCategory(r), source: r.source,
     }
   })
   const lastKg = weights.at(-1)?.kg ?? (await getWeights(uid, today, 120)).at(-1)?.kg ?? null
