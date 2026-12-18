@@ -220,6 +220,7 @@ export async function logFood(uid: string, input: LogFoodInput, by?: string | nu
   })
 
   const created = await db.insert(schema.entries).values(values).returning().catch(dbError)
+  scheduleGoogleSync(uid, date)
   return { created: created.map(publicEntry), day: await getDay(uid, date) }
 }
 
@@ -234,12 +235,14 @@ export async function updateEntry(uid: string, id: string, patch: UpdateEntryInp
   if (!Object.keys(set).length) throw createError({ statusCode: 400, statusMessage: 'Nothing to update' })
   const [row] = await useDb().update(schema.entries).set(set).where(and(eq(schema.entries.userId, uid), eq(schema.entries.id, id), onlyOwn ? eq(schema.entries.loggedBy, onlyOwn) : undefined)).returning().catch(dbError)
   if (!row) throw createError({ statusCode: 404, statusMessage: onlyOwn ? 'Entry not found among the ones you added (the owner has not allowed you to edit others)' : 'Entry not found' })
+  scheduleGoogleSync(uid, row.date)
   return publicEntry(row)
 }
 
 export async function deleteEntry(uid: string, id: string, onlyOwn?: string | null) {
   const [row] = await useDb().delete(schema.entries).where(and(eq(schema.entries.userId, uid), eq(schema.entries.id, id), onlyOwn ? eq(schema.entries.loggedBy, onlyOwn) : undefined)).returning()
   if (!row) throw createError({ statusCode: 404, statusMessage: onlyOwn ? 'Entry not found among the ones you added (the owner has not allowed you to edit others)' : 'Entry not found' })
+  scheduleGoogleSync(uid, row.date)
   return { deleted: publicEntry(row), day: await getDay(uid, row.date) }
 }
 
