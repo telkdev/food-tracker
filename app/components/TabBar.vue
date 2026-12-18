@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { hasHair } from '~~/shared/hair'
+import { hasMedkit } from '~~/shared/medkit'
 
 const { t } = useT()
 const route = useRoute()
@@ -11,6 +12,8 @@ const tabs = computed(() => [
   { to: '/rating', icon: 'trophy', label: t('tabRating'), active: route.path.startsWith('/rating') },
   // hair care: only some users for now (shared/hair.ts); the server checks too
   ...(hasHair((user.value as { id?: string } | null)?.id) ? [{ to: '/hair', icon: 'hair', label: t('tabHair'), active: route.path.startsWith('/hair') }] : []),
+  // medicine drawer map: Vasyl and Nadia only (shared/medkit.ts); the server checks too
+  ...(hasMedkit((user.value as { id?: string } | null)?.id) ? [{ to: '/medkit', icon: 'pill', label: t('tabMedkit'), active: route.path.startsWith('/medkit') }] : []),
   { to: '/products', icon: 'products', label: t('tabProducts'), active: route.path.startsWith('/products') },
 ])
 </script>
