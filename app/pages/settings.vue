@@ -238,6 +238,8 @@ useHead({ title: () => `${t('settingsTitle')} · ${t('appName')}` })
 
     <DiaryAccess />
 
+    <GoogleHealth />
+
     <form class="card group" @submit.prevent="saveCarry">
       <h2 class="section-title">{{ t('streakTitle') }}</h2>
       <p class="hint">{{ t('streakNote') }}</p>

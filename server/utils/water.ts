@@ -43,12 +43,14 @@ export async function logWater(uid: string, input: LogWaterInput, by?: string | 
   if (date > localDate(s.timezone)) throw createError({ statusCode: 400, statusMessage: 'date is in the future' })
   const [row] = await useDb().insert(schema.water).values({ userId: uid, date, ml: input.ml, loggedBy: by && by !== uid ? by : null })
     .returning({ id: schema.water.id, ml: schema.water.ml, logged_at: schema.water.loggedAt })
+  scheduleGoogleSync(uid, date)
   return { created: row!, water: await getWaterDay(uid, s, date) }
 }
 
 export async function deleteWater(uid: string, id: string, onlyOwn?: string | null) {
   const [row] = await useDb().delete(schema.water).where(and(eq(schema.water.userId, uid), eq(schema.water.id, id), onlyOwn ? eq(schema.water.loggedBy, onlyOwn) : undefined)).returning()
   if (!row) throw createError({ statusCode: 404, statusMessage: onlyOwn ? 'Not found among the ones you added' : 'Not found' })
+  scheduleGoogleSync(uid, row.date)
   const s = await getSettings(uid)
   return { deleted: { id: row.id, ml: row.ml, date: row.date }, water: await getWaterDay(uid, s, row.date) }
 }

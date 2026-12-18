@@ -389,3 +389,31 @@ export const diaryAccess = pgTable('diary_access', {
   check('diary_access_status', sql`${t.status} in ('active', 'requested')`),
   index('diary_access_grantee_idx').on(t.granteeId),
 ])
+
+// ---------- Google Health export (server/utils/googleHealth.ts) ----------
+
+/** A user's Google account link. Refresh token encrypted (AES-256-GCM, key from NUXT_APP_SECRET). */
+export const googleLinks = pgTable('google_links', {
+  userId: text('user_id').primaryKey(),
+  refreshTokenEnc: text('refresh_token_enc').notNull(),
+  scope: text('scope').notNull(),
+  connectedAt: timestamp('connected_at', { withTimezone: true }).notNull().defaultNow(),
+  lastSyncAt: timestamp('last_sync_at', { withTimezone: true }),
+  lastError: text('last_error'),
+  lastErrorAt: timestamp('last_error_at', { withTimezone: true }),
+})
+
+/** Diary row (food entry / water log) → Google data point it was sent as. hash = what was sent, to skip unchanged rows. */
+export const googleSync = pgTable('google_sync', {
+  userId: text('user_id').notNull(),
+  kind: text('kind', { enum: ['food', 'water'] }).notNull(),
+  localId: uuid('local_id').notNull(),
+  date: date('date', { mode: 'string' }).notNull(),
+  remoteName: text('remote_name').notNull(),
+  hash: text('hash').notNull(),
+  syncedAt: timestamp('synced_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  primaryKey({ name: 'google_sync_pkey', columns: [t.userId, t.kind, t.localId] }),
+  check('google_sync_kind', sql`${t.kind} in ('food', 'water')`),
+  index('google_sync_user_date_idx').on(t.userId, t.date),
+])
