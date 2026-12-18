@@ -356,7 +356,7 @@ export function buildMcpServer(uid: string) {
     description: [
       'Summary for a period (a week, a month, any range up to a year) as a coach would read it: averages over complete days',
       '(days under 40% of the kcal goal are partial and left out), goals, days within ±10% kcal, days with protein ≥ 90% of goal,',
-      'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, top foods by kcal and by protein,',
+      'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, food categories (share of kcal that was healthy / regular / fast food / sweet / processed, days with fast food, the worst offenders), top foods by kcal and by protein,',
       'weight change, and per-day totals. pdf_url downloads the same report as a PDF in a browser where he is logged in to the app;',
       'in the app it is Week → "PDF-отчёт", which can share it straight to Telegram. Use this when he asks for a report or a summary for his coach.',
       'The PDF is in his report language (Settings → report language, Ukrainian by default, returned as report_lang); pass lang only when he asks for another language this time.',
@@ -378,6 +378,9 @@ export function buildMcpServer(uid: string) {
       goal: { kcal: r.goal.kcal, p: r.goal.p, f: r.goal.f, c: r.goal.c, water_ml: r.goal.water_ml, ...(r.goal.p_suggested ? { p_from_profile: true } : {}) },
       avg: r.avg, energy_pct: r.energy_pct, adherence: r.adherence, extras: r.extras, water: r.water,
       meal_share_pct: r.meal_share, estimate_pct: r.estimate_pct,
+      // share of kcal per food category (healthy, regular, fastfood, sweet, processed), days with fast food,
+      // and the fast food / sweets / snacks that weigh most: [name, category, times, kcal, % of kcal]
+      categories: { pct: r.categories.pct, fastfood_days: r.categories.fastfood_days, top_less_healthy: r.categories.top_less_healthy.map(x => [x.name, x.category, x.times, x.kcal, x.kcal_share]) },
       top_kcal: r.top_kcal.map(x => [x.name, x.times, x.grams, x.kcal, x.kcal_share, x.p]),
       top_protein: r.top_protein.map(x => [x.name, x.times, x.grams, x.p, x.p_share]),
       top_format: { top_kcal: '[name, times, grams, kcal, % of kcal, protein g]', top_protein: '[name, times, grams, protein g, % of protein]' },

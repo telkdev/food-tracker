@@ -16,6 +16,19 @@ const base = (entries: ReportEntry[], over: Partial<ReportInput> = {}): ReportIn
 })
 
 describe('buildReport', () => {
+  it('splits kcal by food category and lists the less healthy foods', () => {
+    const r = buildReport(base([
+      e('2026-11-09', 'гречка', 500, 100, 4, { category: 'healthy' }), // 500
+      e('2026-11-09', 'бургер', 100, 300, 15, { category: 'fastfood' }), // 300
+      e('2026-11-10', 'бургер', 100, 300, 15, { category: 'fastfood' }), // 300
+      e('2026-11-10', 'шоколад', 50, 500, 5, { category: 'sweet' }), // 250
+      e('2026-11-10', 'хлеб', 100, 250, 8), // 250, no category → regular
+    ]))
+    expect(r.categories.pct).toEqual({ healthy: 31, regular: 16, fastfood: 38, sweet: 16, processed: 0 })
+    expect(r.categories.fastfood_days).toBe(2)
+    expect(r.categories.top_less_healthy.map(f => [f.name, f.category, f.times])).toEqual([['бургер', 'fastfood', 2], ['шоколад', 'sweet', 1]])
+  })
+
   it('leaves partial days out of averages and adherence', () => {
     const r = buildReport(base([
       e('2026-11-09', 'rice', 1000, 200, 15), // 2000 kcal, 150 p
@@ -81,7 +94,9 @@ describe('renderReportPdf', () => {
     for (let i = 0; i < 31; i++) {
       const d = new Date(Date.parse('2026-10-16T12:00:00Z') + i * 86400_000).toISOString().slice(0, 10)
       if (i % 9 === 4) continue
-      entries.push(e(d, 'Овсянка с молоком', 250, 150, 6, { meal: 'breakfast', fiber: 6, sugar: 8, salt: 0.2 }))
+      entries.push(e(d, 'Овсянка с молоком', 250, 150, 6, { meal: 'breakfast', fiber: 6, sugar: 8, salt: 0.2, category: 'healthy' }))
+      if (i % 4 === 1) entries.push(e(d, 'Бургер smash двойной с картофелем фри и соусом из ресторана', 300, 280, 14, { meal: 'dinner', category: 'fastfood' }))
+      if (i % 3 === 0) entries.push(e(d, 'Knoppers', 50, 513, 9, { meal: 'snack', category: 'sweet' }))
       entries.push(e(d, 'Куриная грудка', 200 + (i % 4) * 50, 165, 31, { meal: 'lunch', key: 'chicken' }))
       entries.push(e(d, 'Рис варёный', 250, 130, 2.7, { meal: 'lunch' }))
       entries.push(e(d, 'Скир', 300, 63, 11, { meal: 'snack', source: i % 2 ? 'estimate' : 'label' }))

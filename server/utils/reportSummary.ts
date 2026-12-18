@@ -11,6 +11,7 @@
  */
 
 import { weightTrend } from '../../shared/targets'
+import { FOOD_CATEGORIES, type FoodCategory } from '../../shared/foodCategory'
 
 export type ReportMeal = 'breakfast' | 'lunch' | 'dinner' | 'snack'
 export const REPORT_MEALS: ReportMeal[] = ['breakfast', 'lunch', 'dinner', 'snack']
@@ -35,6 +36,8 @@ export interface ReportEntry {
   salt: number | null
   /** which of fiber / sugar / salt are estimated by food type rather than real values */
   est?: ('fiber' | 'sugar' | 'salt')[]
+  /** healthy, regular, fast food, sweet or processed (shared/foodCategory.ts) */
+  category?: FoodCategory
   source: string
 }
 
@@ -166,10 +169,10 @@ export function buildReport(input: ReportInput) {
 
   // top foods over all logged days (partial ones included: the food was eaten)
   const periodRows = [...byDate.values()].flat()
-  const groups = new Map<string, { name: string, times: number, grams: number, kcal: number, p: number, dates: Set<string> }>()
+  const groups = new Map<string, { name: string, category: FoodCategory, times: number, grams: number, kcal: number, p: number, dates: Set<string> }>()
   for (const r of periodRows) {
     const k = r.key ?? `n:${r.name.trim().toLowerCase()}`
-    const g = groups.get(k) ?? { name: r.name.trim(), times: 0, grams: 0, kcal: 0, p: 0, dates: new Set<string>() }
+    const g = groups.get(k) ?? { name: r.name.trim(), category: r.category ?? 'regular', times: 0, grams: 0, kcal: 0, p: 0, dates: new Set<string>() }
     g.times++; g.grams += r.grams; g.kcal += r.kcal; g.p += r.p; g.dates.add(r.date)
     groups.set(k, g)
   }
@@ -183,6 +186,16 @@ export function buildReport(input: ReportInput) {
   const foods = [...groups.values()]
   const topKcal = [...foods].sort((a, b) => b.kcal - a.kcal).slice(0, 10).map(foodRow)
   const topProtein = [...foods].filter(g => g.p > 0).sort((a, b) => b.p - a.p).slice(0, 7).map(foodRow)
+
+  // food categories over all logged days: share of kcal, and the fast food / sweets / snacks that weigh most
+  const catKcal = Object.fromEntries(FOOD_CATEGORIES.map(c => [c, sum(periodRows.filter(r => (r.category ?? 'regular') === c), r => r.kcal)])) as Record<FoodCategory, number>
+  const categories = {
+    pct: Object.fromEntries(FOOD_CATEGORIES.map(c => [c, allKcal ? r0(catKcal[c] / allKcal * 100) : 0])) as Record<FoodCategory, number>,
+    /** logged days with any fast food */
+    fastfood_days: [...byDate.values()].filter(rows => rows.some(r => r.category === 'fastfood')).length,
+    top_less_healthy: foods.filter(g => g.category === 'fastfood' || g.category === 'sweet' || g.category === 'processed')
+      .sort((a, b) => b.kcal - a.kcal).slice(0, 5).map(g => ({ ...foodRow(g), category: g.category })),
+  }
 
   // weight: last weigh-in on or before each end of the period (up to 14 days before `from`)
   const ws = input.weights.filter(w => w.date <= to && w.date >= addDaysIso(input.from, -14))
@@ -224,6 +237,7 @@ export function buildReport(input: ReportInput) {
     estimate_pct: totalKcal ? r0(estimateKcal / totalKcal * 100) : 0,
     top_kcal: topKcal,
     top_protein: topProtein,
+    categories,
     weight,
     days,
   }
