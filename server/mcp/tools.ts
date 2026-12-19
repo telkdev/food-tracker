@@ -1,7 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
-import { hasMedkit } from '../../shared/medkit'
 
 // Compact output: no indentation, rounded numbers, empty fields dropped. Every char here lands in Claude's context.
 const r1 = (n: number | null | undefined) => n == null ? n : Math.round(n * 10) / 10
@@ -465,52 +464,6 @@ export function buildMcpServer(uid: string) {
       const r = await findRoutine(uid, routine)
       if (remove) return await archiveRoutine(uid, r.id)
       return { updated: await updateRoutine(uid, r.id, parseOr400(hairRoutinePatchSchema, rest)) }
-    }))
-  }
-
-  // ---------- medicine drawer map: only for shared/medkit.ts MEDKIT_USERS (Vasyl and Nadia share one map) ----------
-  if (hasMedkit(uid)) {
-    server.registerTool('find_medicine', {
-      title: 'Medicine drawer: where is it',
-      description: [
-        'The home medicine drawer map (the «Аптечка» tab), shared by Vasyl and Nadia: compartments in 3 columns (left, middle, right; places counted from the top), and what lies in each.',
-        'Call it when they ask where a medicine, bandage, plaster or supplement is ("где нурофен?", "что есть от аллергии?", "куда положить бинт?").',
-        'query matches item names, what an item is for, and compartment names; omit it to get the whole map (also to check expired items).',
-        'Answer with the compartment name and `where` (e.g. "левая колонка, 2-й отсек сверху"). Items whose expiry is "expired" or "soon": mention it.',
-        'If nothing matches, say it is not on the map yet and offer to add it once they say where it lies.',
-      ].join(' '),
-      inputSchema: { query: z.string().optional().describe('Name or purpose, e.g. "ибупрофен", "от горла", "пластырь"') },
-      annotations: { readOnlyHint: true },
-    }, tool('find_medicine', async ({ query }: { query?: string }) => lookupMedkit(uid, query)))
-
-    server.registerTool('set_medicine', {
-      title: 'Medicine drawer: add, move, change or remove an item',
-      description: [
-        'Change the drawer map when they say they put, moved, bought, used up or threw away something.',
-        'Add: name + compartment (no item). Move: item + compartment. Change: item + fields. Remove (used up / thrown away): item + remove=true.',
-        'compartment: its name ("Аллергия"), or "column/place" like "2/3" = middle column, 3rd from the top. expires_on: "2027-06", "06.2027" or a full date.',
-        'Write names as printed on the pack, purpose in their words ("от аллергии"). Confirm with where it now is.',
-      ].join(' '),
-      inputSchema: {
-        item: z.string().optional().describe('Existing item: id from find_medicine or its name. Omit to add a new one'),
-        name: z.string().optional(),
-        compartment: z.string().optional(),
-        purpose: z.string().optional().describe('What it is for'),
-        expires_on: z.string().optional(),
-        note: z.string().optional(),
-        remove: z.boolean().optional(),
-      },
-    }, tool('set_medicine', async ({ item, name, compartment, purpose, expires_on, note, remove }: { item?: string, name?: string, compartment?: string, purpose?: string, expires_on?: string, note?: string, remove?: boolean }) => {
-      const spot = compartment ? await findSpot(compartment) : undefined
-      if (!item) {
-        if (!spot) throw createError({ statusCode: 400, statusMessage: 'compartment is required to add an item' })
-        const it = await createItem(uid, parseOr400(medItemSchema, { spot_id: spot.id, name, purpose, expires_on, note }))
-        return { added: it.name, ...await spotWhere(spot.id) }
-      }
-      const cur = await findItem(item)
-      if (remove) return await deleteItem(cur.id)
-      const it = await updateItem(cur.id, parseOr400(medItemPatchSchema, { spot_id: spot?.id, name, purpose, expires_on, note }))
-      return { updated: { name: it.name, purpose: it.purpose, expires_on: it.expires_on, note: it.note }, ...await spotWhere(it.spot_id) }
     }))
   }
 
