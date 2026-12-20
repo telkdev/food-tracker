@@ -166,3 +166,24 @@ export interface Pickable {
 export interface SavedMealItem { name: string, grams: number, product_id: string | null, per100: Per100, source: EntrySource }
 export interface SavedMeal { id: string, name: string, default_meal: Meal | null, items: SavedMealItem[], kcal: number }
 export interface Preference { key: string, text: string }
+
+/** GET /api/weights: weigh-ins with the trend, rate vs the goal's band, real expenditure (shared/weight.ts). */
+export interface WeightSummary {
+  today: string
+  last: { date: string, kg: number } | null
+  weighed_today: boolean
+  days_since: number | null
+  trend_kg: number | null
+  points: { date: string, kg: number, trend: number }[]
+  goal_kcal: number
+  goal_type: 'recomp' | 'cut' | 'bulk'
+  check: {
+    goal_type: 'recomp' | 'cut' | 'bulk'
+    per_week_kg: number, per_week_pct: number, band_kg: [number, number]
+    verdict: 'in' | 'below' | 'above'
+    suggest_kcal: number | null
+  } | null
+  expenditure:
+    | { status: 'collecting', weigh_ins: number, weigh_ins_need: number, span_days: number, span_need: number, complete_days: number, coverage_pct: number, coverage_need_pct: number }
+    | { status: 'rough' | 'ready', kcal: number, lo: number, hi: number, ate: number, complete_days: number, window_days: number, weigh_ins: number, from: string, to: string }
+}

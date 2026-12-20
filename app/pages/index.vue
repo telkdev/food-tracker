@@ -331,6 +331,7 @@ const greeting = computed(() => {
           <p v-if="streak" class="streak" :class="{ milestone: streak.milestone, open: !streak.today_logged }" :title="streak.today_logged ? undefined : t('streakOpen')">
             <span class="num">{{ streakText }}</span><template v-if="!streak.today_logged"> · {{ t('streakOpenShort') }}</template>
           </p>
+          <WeighChip v-if="rel === 0 && !diaryFor" />
         </div>
       </div>
       <div class="nav">

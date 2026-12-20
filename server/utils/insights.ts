@@ -11,6 +11,7 @@
 
 import type { GoalType, Targets } from '../../shared/targets'
 import { weightTrend } from '../../shared/targets'
+import { RATE_BANDS } from '../../shared/weight'
 
 export type { GoalType }
 export const GOAL_TYPES: GoalType[] = ['recomp', 'cut', 'bulk']
@@ -296,8 +297,8 @@ function bodyInsights(goalType: GoalType, input: InsightInput, out: Insight[]) {
   if (trend && last) {
     const pct = trend.perWeek / last.kg * 100
     const params = { kg: trend.perWeek, pct: Math.round(pct * 100) / 100, n: trend.points }
-    // bands: recomp ±0.25%/wk; cut −0.5…−1%; bulk +0.1…+0.5%
-    const [lo, hi] = goalType === 'cut' ? [-1, -0.5] : goalType === 'bulk' ? [0.1, 0.5] : [-0.25, 0.25]
+    // bands: recomp ±0.25%/wk; cut −0.5…−1%; bulk +0.1…+0.5% (shared with the Week tab's weight card)
+    const { lo, hi } = RATE_BANDS[goalType]
     if (pct < lo) out.push({ id: `weightDown_${goalType}`, level: goalType === 'cut' && pct < -1.2 ? 'warn' : 'tip', params })
     else if (pct > hi) out.push({ id: `weightUp_${goalType}`, level: 'tip', params })
     else out.push({ id: `weightOk_${goalType}`, level: 'good', params })
