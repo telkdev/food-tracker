@@ -124,8 +124,17 @@ export async function offSearch(query: string, limit = 10): Promise<OffProduct[]
     // Checked live 2026-11-07 on Search-a-licious: "word*" prefixes and "word~" fuzzy both return 0 hits,
     // and diacritics are not folded ("twarog" → 4 hits, "twaróg" → 10). So OFF gets the words as typed;
     // parts of words, typos and missing diacritics are handled by My products search.
-    const lucene = `${words.join(' ')} countries_tags:"en:poland"`
-    const json: any = await offFetch(`${searchBase}/search?q=${encodeURIComponent(lucene)}&langs=pl,en&page_size=${limit * 2}&fields=code,product_name,brands,nutriments`)
+    // The index field is `countries` (it used to be `countries_tags`; that name now gets a 400 QueryCheckError
+    // on every query, checked 2026-12-20). If the filter breaks again, search without it rather than return nothing.
+    const url = (filter: string) => `${searchBase}/search?q=${encodeURIComponent(`${words.join(' ')}${filter}`)}&langs=pl,en&page_size=${limit * 2}&fields=code,product_name,brands,nutriments`
+    let json: any
+    try {
+      json = await offFetch(url(' countries:"en:poland"'))
+    } catch (e: any) {
+      if (e?.statusCode !== 502 || !String(e?.statusMessage).includes('400')) throw e
+      console.warn('[off] Poland filter rejected by Search-a-licious, searching without it')
+      json = await offFetch(url(''))
+    }
     return (json?.hits ?? []).map((h: any) => ({
       barcode: String(h.code ?? ''),
       name: asText(h.product_name) || `Product ${h.code}`,
