@@ -15,3 +15,13 @@ describe('normalizeBarcode', () => {
     expect(normalizeBarcode('12345')).toBeNull()
   })
 })
+
+describe('brandText', async () => {
+  const { brandText } = await import('../server/utils/off')
+  it('drops taxonomy language prefixes and repeats', () => {
+    expect(brandText(['xx:SM Gostyń', 'xx:gostyńskie'])).toBe('SM Gostyń, gostyńskie')
+    expect(brandText("Lay's")).toBe("Lay's")
+    expect(brandText(['xx:Pilos', 'xx:Pilos'])).toBe('Pilos')
+    expect(brandText(undefined)).toBeNull()
+  })
+})

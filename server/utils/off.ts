@@ -92,6 +92,13 @@ export function mapExtras(n: any, carbs: number) {
 
 const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === 'string' ? v : '') || null
 
+/** Search-a-licious returns brands as taxonomy tags ("xx:SM Gostyń"): drop the language prefix and repeats. */
+export const brandText = (v: unknown) => {
+  const list = (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [])
+    .map(b => String(b).trim().replace(/^[a-z]{2}:/, '').trim()).filter(Boolean)
+  return [...new Set(list)].join(', ') || null
+}
+
 export async function offProductByBarcode(barcode: string): Promise<OffProduct | null> {
   return cached(`bc:${barcode}`, 24 * 3600_000, async () => {
     if (!allow('read', 14)) throw createError({ statusCode: 503, statusMessage: 'Open Food Facts lookup limit reached, try again in a minute' })
@@ -102,7 +109,7 @@ export async function offProductByBarcode(barcode: string): Promise<OffProduct |
     return {
       barcode,
       name: p.product_name || p.product_name_pl || p.product_name_en || `Product ${barcode}`,
-      brand: asText(p.brands),
+      brand: brandText(p.brands),
       per100: mapNutriments(p.nutriments),
     }
   })
@@ -138,7 +145,7 @@ export async function offSearch(query: string, limit = 10): Promise<OffProduct[]
     return (json?.hits ?? []).map((h: any) => ({
       barcode: String(h.code ?? ''),
       name: asText(h.product_name) || `Product ${h.code}`,
-      brand: asText(h.brands),
+      brand: brandText(h.brands),
       per100: mapNutriments(h.nutriments),
     })).filter((p: OffProduct) => p.per100 && !p.name.startsWith('Product ')).slice(0, limit)
   })
