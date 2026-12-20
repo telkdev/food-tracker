@@ -34,3 +34,8 @@ export function holidayGreeting(d = new Date()): 'eve' | 'new' | null {
   if (m === 0 && d.getDate() <= 14) return 'new'
   return null
 }
+
+/** The «Рейтинг» tab in the bottom bar. Hidden unless turned on in Settings; /rating still opens by link. */
+export function useRatingTabPref() {
+  return useCookie<'on' | 'off'>('rating-tab', { default: () => 'off', maxAge: year, sameSite: 'lax' })
+}

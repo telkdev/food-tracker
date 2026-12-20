@@ -10,6 +10,7 @@ const { settings } = useSettings()
 const { clear, user } = useUserSession()
 const requestFetch = useRequestFetch()
 const langPref = useLangPref()
+const ratingTab = useRatingTabPref()
 
 const { data } = await useAsyncData('settings-page', () => requestFetch<Settings>('/api/settings'))
 const f = reactive({ kcal: '', p: '', f: '', c: '', water: '' })
@@ -234,6 +235,12 @@ useHead({ title: () => `${t('settingsTitle')} · ${t('appName')}` })
         <button type="button" role="switch" class="switch" :aria-checked="showInRating" aria-labelledby="rating-label" :disabled="ratingBusy" @click="toggleRating"><span /></button>
       </div>
       <p class="hint">{{ t('ratingSettingHint') }}</p>
+      <div class="line">
+        <span id="rating-tab-label" class="ll">{{ t('ratingTabLabel') }}</span>
+        <button type="button" role="switch" class="switch" :aria-checked="ratingTab === 'on'" aria-labelledby="rating-tab-label" @click="ratingTab = ratingTab === 'on' ? 'off' : 'on'"><span /></button>
+      </div>
+      <p class="hint">{{ t('ratingTabHint') }}</p>
+      <NuxtLink to="/rating" class="btn btn-block plain">{{ t('ratingOpen') }}</NuxtLink>
     </section>
 
     <DiaryAccess />
