@@ -19,8 +19,8 @@ const parts = computed(() => FOOD_CATEGORIES
 </script>
 
 <template>
-  <section v-if="total > 0" class="cats card" :aria-label="t('catTitle')">
-    <h2 class="ttl">{{ t('catTitle') }}</h2>
+  <section v-if="total > 0" class="cats" :aria-label="t('catTitle')">
+    <h3 class="ttl">{{ t('catTitle') }}</h3>
     <div class="bar" role="img" :aria-label="parts.map(p => `${p.label} ${p.pct}%`).join(', ')">
       <span v-for="p in parts" :key="p.c" :class="`c-${p.c}`" :style="{ flexGrow: p.kcal }" />
     </div>
@@ -34,7 +34,7 @@ const parts = computed(() => FOOD_CATEGORIES
 </template>
 
 <style scoped>
-.cats { padding: var(--s-4) var(--s-5) var(--s-4) var(--s-4); display: grid; gap: var(--s-3); }
+.cats { padding-top: var(--s-4); border-top: 1px solid var(--line); display: grid; gap: var(--s-3); }
 .ttl { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .bar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
 .bar span { flex-basis: 0; min-width: 3px; }
