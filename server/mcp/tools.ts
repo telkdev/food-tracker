@@ -81,6 +81,7 @@ export function buildMcpServer(uid: string) {
       'The server sleeps when idle and takes up to ~60 s to wake. If a call times out or fails with a connection or 5xx error, tell the user the diary is waking up, wait ~30 s and retry the same call, up to 3 times, before reporting a failure. Retrying a log is safe only if the failed call returned nothing: check get_day first so nothing is logged twice.',
       'Shared diaries: get_context lists `connections`, people who let him keep their diary (family, partner), with his rights: log = may add food and water, edit = may edit or delete any entry (without it only the entries he added). When he asks to log for one of them ("запиши Наде …", "Надя съела …", "log for Nadia"), pass for_user with that person on every call for them (get_context, search_products, log_food, log_meal, log_water, get_day, update_entry, delete_entry, delete_water): call get_context with for_user once first to get their usual meals, frequent products and rules, and log with their product ids and their grams habits. Never log their food into his own diary or his into theirs; if the person is not in connections or the right is missing, say so (the owner gives access in Settings → Доступ к дневнику) instead of logging. Confirm with the person\'s name, e.g. "Записал Наде: …". Day plans and suggestions are only for the person asking, unless he asks for theirs.',
       'Day plan: on his first food log of the day, and again after a meal when what is left is unbalanced (e.g. little fat left but lots of protein, or kcal nearly used up with protein far short), call suggest_day_plan and offer the result in a few lines: what to eat for the rest of today, mostly from foods he already has, with grams, and how the day would end. Ask "Записать?" / "Log it?" and wait for a yes; never log a suggestion on your own. He may say some food is gone: call it again with exclude. After a yes, log each meal of the plan with log_food (product_id when given, otherwise the per100 and source from the plan), with any changes he asked for. Do not offer it again in the same conversation unless he asks or the balance changed after a new meal; if he declines, drop it.',
+      'Weight: he weighs every morning. When get_context shows weight.due (no weigh-in today, before noon) and he is talking to you in the morning, ask once in passing for this morning\'s weight, e.g. "Сколько сегодня на весах?"; when he gives a number ("вес 92.6", "92,6"), call log_weight right away and answer with the trend from its result, not the raw change from yesterday (day-to-day swings of 1–1.5 kg are water). If he declines or ignores it, drop it for this conversation; if he says not to ask at all, save set_preference key "weigh_in" with "Do not ask for my weight" and follow that rule. For questions about weight, the trend, whether the kcal goal is right or how much he really burns, call get_weight.',
     ].join(' ') },
   )
 
@@ -120,7 +121,7 @@ export function buildMcpServer(uid: string) {
 
   server.registerTool('get_context', {
     title: 'Get memory',
-    description: 'Call once at the start of a food conversation. Returns: user_name (what to call the user), connections (people who shared their diary with him, with his rights; see for_user), prefs (his standing rules; follow them), meals (his usual meals: id, name, kcal, items [name, grams]), frequent (products he logged most in 60 days: id, name, last grams, kcal per 100 g, times), and today\'s totals with streak (consecutive days with at least one entry, as of today; today_logged false means today is still open and the streak is kept until midnight). Mention the streak only in passing, e.g. when milestone is true (10, 20, 30, 50, 100 days…); never nag about it. If this first call times out or errors, the server is waking from sleep (up to ~60 s): wait ~30 s and retry up to 3 times before giving up.',
+    description: 'Call once at the start of a food conversation. Returns: user_name (what to call the user), connections (people who shared their diary with him, with his rights; see for_user), prefs (his standing rules; follow them), meals (his usual meals: id, name, kcal, items [name, grams]), frequent (products he logged most in 60 days: id, name, last grams, kcal per 100 g, times), and today\'s totals with streak (consecutive days with at least one entry, as of today; today_logged false means today is still open and the streak is kept until midnight), and weight (last [date, kg], trend_kg, due = no weigh-in yet this morning). Mention the streak only in passing, e.g. when milestone is true (10, 20, 30, 50, 100 days…); never nag about it. If this first call times out or errors, the server is waking from sleep (up to ~60 s): wait ~30 s and retry up to 3 times before giving up.',
     inputSchema: { for_user: forUser },
     annotations: { readOnlyHint: true },
   }, tool('get_context', async ({ for_user }: { for_user?: string }) => {
@@ -137,6 +138,7 @@ export function buildMcpServer(uid: string) {
       frequent: c.frequent.map(f => [f.id, f.name, f.last_g, Math.round(f.kcal100), f.times]),
       frequent_format: '[product_id, name, last grams, kcal per 100 g, times logged]',
       today: dayTotals(c.day),
+      ...(target === uid ? { weight: await weightContext(uid) } : {}),
       logging: 'When he says he ate something or asks to record it, call log_food / log_meal now. Do not write food into notes, drafts or artifacts: only entries returned by those calls are in his diary.',
     }
   }))
@@ -347,7 +349,30 @@ export function buildMcpServer(uid: string) {
     inputSchema: { kg: z.number().min(30).max(300).describe('Body weight in kg, e.g. 93.8'), date: date.optional() },
   }, tool('log_weight', async (args: { kg: number, date?: string }) => {
     const { kg, date: d } = parseOr400(weightSchema, args)
-    return setWeight(uid, kg, d)
+    const saved = await setWeight(uid, kg, d)
+    const w = await getWeightSummary(uid)
+    return { saved, trend_kg: w.trend_kg, per_week_kg: w.check?.per_week_kg ?? null, note: 'Report the trend, not the change from the last weigh-in: daily swings are water.' }
+  }))
+
+  server.registerTool('get_weight', {
+    title: 'Weight trend and real expenditure',
+    description: [
+      'His weight: latest weigh-in, smoothed trend (EMA, kg), weekly rate vs the healthy band for his goal type (cut / recomp / bulk),',
+      'and the real expenditure estimated from the diary and the weight trend over the last 28 days (kcal a day with a range).',
+      'expenditure.status: collecting = not enough data yet (shows what is missing: weigh-ins, days span, share of complete logged days);',
+      'rough = a first estimate with a wide range, do not change goals on it; ready = reliable.',
+      'check.suggest_kcal is a new kcal goal only when the estimate is ready and the rate is clearly out of the band; offer it and call set_goals only after he says yes.',
+      'Both sides are in his own logged kcal, so a steady under-count in logging cancels out; uneven logging (skipped snacks some weeks) is what makes it wrong.',
+    ].join(' '),
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, tool('get_weight', async () => {
+    const w = await getWeightSummary(uid)
+    return {
+      today: w.today, last: w.last, days_since_last: w.days_since, trend_kg: w.trend_kg,
+      goal_kcal: w.goal_kcal, check: w.check, expenditure: w.expenditure,
+      recent: w.points.slice(-14).map(p => [p.date, p.kg, p.trend]), recent_format: '[date, kg, trend kg]',
+    }
   }))
 
   server.registerTool('set_goals', {

@@ -79,6 +79,8 @@ useHead({ title: () => `${t('weekTitle')} · ${t('appName')}` })
         </div>
       </section>
 
+      <WeightCard />
+
       <NuxtLink to="/tips" class="tips-link card">
         <span class="tl-ic"><Icon name="tips" :size="20" /></span>
         <span class="tl-tx"><strong>{{ t('tipsTitle') }}</strong><span>{{ t('tipsOpenHint') }}</span></span>
