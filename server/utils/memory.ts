@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import type { SavedMeal, SavedMealItem } from '../db/schema'
 
 const r1 = (n: number) => Math.round(n * 10) / 10
@@ -130,8 +130,53 @@ export async function frequentProducts(uid: string, today: string, limit = 20) {
   return rows
 }
 
+/**
+ * Entries logged 2+ times in 60 days under the same name and values without a product (label, OFF or standard values,
+ * never estimates) become a product, and those entries are linked to it. That puts them into `frequent` and
+ * search, so the next time the same food is matched instead of being typed or guessed again. Values on the entries
+ * do not change. Skipped when he already has a product with that name.
+ */
+export async function promoteRepeatedEntries(uid: string, today: string) {
+  const e = schema.entries
+  const p = schema.products
+  const since = new Date(Date.parse(`${today}T00:00:00Z`) - 60 * 86400_000).toISOString().slice(0, 10)
+  const db = useDb()
+  const groups = await db.select({
+    key: sql<string>`lower(trim(${e.name}))`,
+    name: sql<string>`(array_agg(${e.name} order by ${e.loggedAt} desc))[1]`,
+    source: sql<string>`(array_agg(${e.source}::text order by ${e.loggedAt} desc))[1]`,
+    kcal100: e.kcal100, p100: e.p100, f100: e.f100, c100: e.c100,
+    fiber100: sql<number | null>`(array_agg(${e.fiber100} order by ${e.loggedAt} desc))[1]::float8`,
+    sugar100: sql<number | null>`(array_agg(${e.sugar100} order by ${e.loggedAt} desc))[1]::float8`,
+    salt100: sql<number | null>`(array_agg(${e.salt100} order by ${e.loggedAt} desc))[1]::float8`,
+  }).from(e)
+    .where(and(eq(e.userId, uid), isNull(e.productId), gte(e.date, since), inArray(e.source, ['label', 'off', 'generic']),
+      sql`not exists (select 1 from ${p} where ${p.userId} = ${uid} and lower(trim(${p.name})) = lower(trim(${e.name})))`))
+    .groupBy(sql`lower(trim(${e.name}))`, e.kcal100, e.p100, e.f100, e.c100)
+    .having(sql`count(*) >= 2`)
+    .limit(20)
+  let made = 0
+  for (const g of groups) {
+    await db.transaction(async (tx) => {
+      const [prod] = await tx.insert(p).values({
+        userId: uid, name: g.name, brand: null, barcode: null,
+        kcal100: g.kcal100, p100: g.p100, f100: g.f100, c100: g.c100,
+        fiber100: g.fiber100, sugar100: g.sugar100, salt100: g.salt100,
+        source: g.source as 'label' | 'off' | 'generic', note: 'made from repeated diary entries',
+      }).returning()
+      await tx.update(e).set({ productId: prod!.id })
+        .where(and(eq(e.userId, uid), isNull(e.productId), sql`lower(trim(${e.name})) = ${g.key}`,
+          eq(e.kcal100, g.kcal100), eq(e.p100, g.p100), eq(e.f100, g.f100), eq(e.c100, g.c100)))
+    })
+    made++
+  }
+  return made
+}
+
 export async function getContext(uid: string) {
   const [prefs, meals, day] = await Promise.all([listPreferences(uid), listSavedMeals(uid), getDay(uid)])
+  // best effort: a failure here must never block get_context
+  await promoteRepeatedEntries(uid, day.date).catch(err => console.warn('[memory] promoteRepeatedEntries failed', err))
   const frequent = await frequentProducts(uid, day.date)
   return { prefs, meals, frequent, day }
 }
