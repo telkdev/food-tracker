@@ -69,13 +69,13 @@ export function buildMcpServer(uid: string) {
   // tag replies for another person's diary so the confirmation names them
   const forOf = async (target: string) => (target === uid ? {} : { for_user: target, for_name: await userDisplayName(target) })
   const server = new McpServer(
-    { name: 'food-tracker', title: 'Food Tracker', version: '0.7.0' },
+    { name: 'food-tracker', title: 'Food Tracker', version: '0.8.0' },
     { instructions: [
       'Personal food diary of the signed-in user. This server IS the diary: an entry exists only if log_food or log_meal returned it. All values are per 100 g; the server computes totals. Dates are local Europe/Warsaw.',
       'Water and other drinks without calories (still or sparkling water, unsweetened tea, black coffee, herbal tea) go to log_water in ml, never to log_food. Drinks with calories (milk, juice, cola, latte, kefir, protein shake) go to log_food only and do not count as water.',
       'When the user says they ate or drank something, or asks to log, record, add or save food (e.g. "запиши", "записать", "внеси", "запиши в приложение", "я съел", "I had", "log this"), log it here in this same turn with log_food or log_meal. Never put it into a draft, note, artifact, document, memory, canvas or a table in the chat instead, and never only say you will log it later. If grams are missing for some items, log the items you can and ask about the rest in the same reply, then log them as soon as he answers. After logging, confirm briefly with what was saved and the day totals returned by the call.',
       'At the start of every conversation about food, call get_context once: it returns his standing rules (follow them), his usual meals and his most frequent products with the grams he usually eats.',
-      'Prefer, in order: a usual meal (log_meal), a frequent or saved product (product_id), search_products, and only then your own estimate.',
+      'Prefer, in order: a usual meal (log_meal), a frequent or saved product (product_id), search_products (his products, then Open Food Facts for packaged food: search with the Polish product name and brand as printed on the pack), and only then your own values. For food without a pack you can also send log_food items with only name and grams: the server fills the values from his products and past entries, or returns needs_choice. Your own per100 is only for values read from a label, standard values for a plain food (source "generic") or a real guess (source "estimate", with the reason in note). For a restaurant or home dish, log its parts (meat, side, sauce, oil) as separate items instead of one guessed dish.',
       'Ask for grams instead of guessing; a guess must be logged with source "estimate".',
       'When he states a lasting habit or corrects you ("I always weigh rice cooked", "my mug is 300 ml"), save it with set_preference.',
       'The server sleeps when idle and takes up to ~60 s to wake. If a call times out or fails with a connection or 5xx error, tell the user the diary is waking up, wait ~30 s and retry the same call, up to 3 times, before reporting a failure. Retrying a log is safe only if the failed call returned nothing: check get_day first so nothing is logged twice.',
@@ -90,13 +90,14 @@ export function buildMcpServer(uid: string) {
       'Save food to the user\'s diary in the app. Call this whenever he says he ate or drank something or asks to log/record it (\"запиши\", \"я съел\", \"I had\"); this is the only way to record food, never a note, draft or artifact.',
       'Creates diary entries for one meal. The server computes kcal/protein/fat/carbs from grams × per-100 g values; never send totals.',
       'Prefer an existing product: call search_products first and pass its product_id (its per-100 g values are used).',
-      'Without product_id, per100 and source are required. Values must be per 100 g, never per serving or per package.',
+      'An item with only name and grams (no product_id, no per100) is looked up by the server: his products (and yours when logging for someone), then his past entries with the same name. It is logged only when the match is unambiguous; otherwise it is NOT logged and comes back in needs_choice with candidates: log the right one with its product_id (or its per100 and source), or ask him which it was. Name such items the way the product is saved (e.g. Polish names from get_context.frequent).',
+      'With per100 you must give source. Values must be per 100 g, never per serving or per package.',
       'Always state whether the weight is raw or cooked in the name, e.g. "buckwheat, cooked"; follow the weighing rule from get_context.',
       'Oil, butter and sauces are separate items in the same call, never folded into the dish; ask about them for cooked or dressed food.',
       'source: "label" (read from a package photo), "off" (Open Food Facts), "generic" (standard values for a generic food), "estimate" (you guessed grams or values, e.g. plate photo).',
       'Pass meal explicitly when the user said it; otherwise it is inferred from the time. Pass date when the user means another day (e.g. logging last night\'s dinner after midnight).',
       'per100 may also carry fiber, sugar and salt: include them whenever the label or Open Food Facts has them, and omit them when unknown: the server then estimates them by food type for the day totals (marked as estimated), so do not invent them.',
-      'Returns the created entries (g = grams) and the updated day totals (fiber_sugar_salt: [eaten g, daily reference g, share of kcal with real values; the rest is estimated by food type]).',
+      'Returns the created entries (g = grams), the updated day totals (fiber_sugar_salt: [eaten g, daily reference g, share of kcal with real values; the rest is estimated by food type]), needs_choice (items not logged yet, see above) and warnings (values that look wrong: kcal not matching the macros, cooked/dry mix-ups): fix those with update_entry or delete and log again, or tell him.',
       'If it times out (server waking), check get_day before retrying so nothing is logged twice.',
     ].join(' '),
     inputSchema: {
@@ -115,7 +116,11 @@ export function buildMcpServer(uid: string) {
   }, tool('log_food', async (args: { for_user?: string }) => {
     const { target } = await resolveTarget(uid, args.for_user, 'log')
     const r = await logFood(target, parseOr400(logFoodSchema, without(args)), uid)
-    return { ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day) }
+    return {
+      ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day),
+      ...(r.needs_choice ? { needs_choice: r.needs_choice.map(n => ({ name: n.name, g: n.grams, hint: n.hint, candidates: n.candidates.map(c => ({ from: c.from, name: c.name, ...(c.brand ? { brand: c.brand } : {}), ...(c.product_id ? { product_id: c.product_id } : { per100: c.per100, source: c.source }), kcal100: c.per100.kcal })) })) } : {}),
+      ...(r.warnings ? { warnings: r.warnings } : {}),
+    }
   }))
 
   server.registerTool('get_context', {
@@ -210,13 +215,14 @@ export function buildMcpServer(uid: string) {
 
   server.registerTool('search_products', {
     title: 'Search products',
-    description: 'Search the user\'s saved products ("my_products", preferred) and then Open Food Facts. Each result has origin and per-100 g values. Products from my_products have an id you can pass to log_food; for an Open Food Facts result, either pass its per100 with source "off" or save it first with upsert_product. Matching is forgiving (parts of words, any order, diacritics optional, small typos); Open Food Facts results are only products sold in Poland. Queries in Polish, English or Russian are fine; brand names help.',
+    description: 'Search the user\'s saved products (from "mine", preferred; with for_user also your own products, from "yours", which can be logged for them by product_id) and then Open Food Facts. Each result has origin and per-100 g values. Products from my_products have an id you can pass to log_food; for an Open Food Facts result, either pass its per100 with source "off" or save it first with upsert_product. Matching is forgiving (parts of words, any order, diacritics optional, small typos); Open Food Facts results are only products sold in Poland. Queries in Polish, English or Russian are fine; brand names help.',
     inputSchema: { query: z.string().describe('Product name, brand or barcode'), for_user: forUser.describe('Search the products of a person who shared their diary with him, instead of his (login or name from get_context.connections)') },
     annotations: { readOnlyHint: true },
   }, tool('search_products', async ({ query, for_user }: { query: string, for_user?: string }) => {
-    const r = await searchProducts((await resolveTarget(uid, for_user)).target, query)
+    const target = (await resolveTarget(uid, for_user)).target
+    const r = await searchProducts(target, query, target === uid ? null : uid)
     return {
-      results: r.results.map(x => ({ from: x.origin === 'my_products' ? 'mine' : 'off', ...(x.id ? { id: x.id } : {}), name: x.name, ...(x.brand ? { brand: x.brand } : {}), ...(x.barcode ? { barcode: x.barcode } : {}), per100: x.per100 })),
+      results: r.results.map(x => ({ from: x.origin === 'my_products' ? ('shared' in x && x.shared ? 'yours' : 'mine') : 'off', ...(x.id ? { id: x.id } : {}), name: x.name, ...(x.brand ? { brand: x.brand } : {}), ...(x.barcode ? { barcode: x.barcode } : {}), per100: x.per100 })),
       ...(r.off_error ? { off_error: r.off_error } : {}),
     }
   }))
