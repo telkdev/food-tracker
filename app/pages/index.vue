@@ -172,10 +172,6 @@ const addMeal = ref<Meal>('breakfast')
 const initialPick = ref<Pickable | null>(null)
 const pendingPick = useState<Pickable | null>('pending-pick', () => null)
 
-function jumpTo(meal: Meal) {
-  document.getElementById(`sec-${meal}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
 function openAdd(meal?: Meal) {
   addMeal.value = meal ?? (rel.value === 0 ? mealNow(settings.value?.timezone) : 'dinner')
   initialPick.value = null
@@ -393,14 +389,11 @@ const greeting = computed(() => {
           </div>
         </section>
 
-        <!-- order = priority: what's left (with the day plan row) → meals → secondary trackers → details -->
-        <MealStrip :meals="day.meals" :goal="goal" @add="openAdd" @jump="jumpTo" />
-
-        <WaterCard v-if="day.water" :water="day.water" :date="day.date" @change="onWater" />
-
-        <NutrientExtras v-if="day.extras && day.extras_goal" :extras="day.extras" :goal="day.extras_goal" :kcal="day.totals.kcal" @open="k => sourceKey = k" />
-
-        <FoodCategories v-if="day.categories" :categories="day.categories" />
+        <!-- order = priority: what's left (with the day plan row) → water + fiber/sugar/salt chips → meals -->
+        <div v-if="day.water || (day.extras && day.extras_goal)" class="chips">
+          <WaterChip v-if="day.water" :water="day.water" :date="day.date" @change="onWater" />
+          <DayDetailsChip v-if="day.extras && day.extras_goal" :extras="day.extras" :goal="day.extras_goal" :kcal="day.totals.kcal" :categories="day.categories" @open="k => sourceKey = k" />
+        </div>
 
         <MealSection v-for="m in MEALS" :id="`sec-${m}`" :key="m" class="msec" :meal="m" :data="day.meals[m]" @add="openAdd" @open="openEdit" @save="saveUsual" />
 
@@ -462,6 +455,7 @@ const greeting = computed(() => {
 .content { display: grid; gap: var(--s-3); transition: opacity var(--dur); }
 .content.stale { opacity: .55; }
 
+.chips { display: flex; gap: var(--s-2); align-items: center; }
 .hero { padding: var(--s-5); display: grid; gap: var(--s-6); }
 .hero-top { display: flex; align-items: center; gap: var(--s-5); }
 .big .approx { font-size: .5em; font-weight: var(--fw-regular); color: var(--ink-3); margin-right: 2px; vertical-align: .32em; }
