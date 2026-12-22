@@ -1,3 +1,5 @@
+import { checkPer100, median, pieceWeight, quantile } from './foodMatch'
+
 /**
  * Open Food Facts client. Server-side only: one place for the User-Agent, timeouts and caching.
  * Limits (2026-11): product reads 15/min/IP, search 10/min/IP. We cache and keep a local token bucket
@@ -95,7 +97,7 @@ const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : typeof v === '
 /** Search-a-licious returns brands as taxonomy tags ("xx:SM Gostyń"): drop the language prefix and repeats. */
 export const brandText = (v: unknown) => {
   const list = (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [])
-    .map(b => String(b).trim().replace(/^[a-z]{2}:/, '').trim()).filter(Boolean)
+    .map(b => String(b).trim().replace(/^[a-z]{2}:/, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").trim()).filter(Boolean)
   return [...new Set(list)].join(', ') || null
 }
 
@@ -150,3 +152,42 @@ export async function offSearch(query: string, limit = 10): Promise<OffProduct[]
     })).filter((p: OffProduct) => p.per100 && !p.name.startsWith('Product ')).slice(0, limit)
   })
 }
+
+/**
+ * "Similar products" for food without its own card (store bakery, a café dish): Open Food Facts products of one
+ * category, from any country, whose kcal fit their macros. Returns the median per 100 g, the kcal range of the middle
+ * 80 % and a typical piece weight. An estimate, but a reproducible one, instead of a number from memory.
+ * category = an Open Food Facts category tag without the "en:" prefix, e.g. "cinnamon-rolls", "croissants".
+ */
+export async function offSimilar(category: string) {
+  const cat = category.trim().toLowerCase().replace(/^en:/, '').replace(/\s+/g, '-')
+  if (!/^[a-z0-9][a-z0-9-]{1,60}$/.test(cat)) throw createError({ statusCode: 400, statusMessage: 'category: an Open Food Facts category tag like "cinnamon-rolls"' })
+  return cached(`sim:${cat}`, 24 * 3600_000, async () => {
+    if (!allow('search', 9)) throw createError({ statusCode: 503, statusMessage: 'Open Food Facts search limit reached, try again in a minute' })
+    const { searchBase } = cfg()
+    const json: any = await offFetch(`${searchBase}/search?q=${encodeURIComponent(`categories:"en:${cat}"`)}&page_size=60&fields=code,product_name,brands,nutriments,quantity,serving_quantity,product_quantity`)
+    const items = (json?.hits ?? []).map((h: any) => ({
+      name: asText(h.product_name) || '', brand: brandText(h.brands), per100: mapNutriments(h.nutriments), piece_g: pieceWeight(h),
+    })).filter((x: any) => x.name && x.per100 && x.per100.kcal > 0 && !checkPer100(x.name, x.per100).length)
+    const kcals = items.map((x: any) => x.per100.kcal as number)
+    const med = (k: string) => median(items.map((x: any) => x.per100[k]))
+    const kcal = median(kcals)
+    if (!items.length || kcal == null) return { category: cat, n: 0 }
+    const extra = (k: 'fiber' | 'sugar' | 'salt') => {
+      const have = items.filter((x: any) => x.per100[k] != null)
+      return have.length >= 3 ? { [k]: round2(median(have.map((x: any) => x.per100[k]))!) } : {}
+    }
+    const pieces = items.map((x: any) => x.piece_g).filter((g: number | null) => g != null)
+    const near = [...items].sort((a: any, b: any) => Math.abs(a.per100.kcal - kcal) - Math.abs(b.per100.kcal - kcal)).slice(0, 5)
+    return {
+      category: cat,
+      n: items.length,
+      per100: { kcal: round2(kcal), p: round2(med('p')!), f: round2(med('f')!), c: round2(med('c')!), ...extra('fiber'), ...extra('sugar'), ...extra('salt') },
+      kcal_range: [quantile(kcals, 0.1), quantile(kcals, 0.9)] as [number, number],
+      // pieces vary a lot inside a category (mini and full-size buns): give the spread too, so Claude asks instead of trusting it
+      ...(pieces.length >= 2 ? { typical_piece_g: Math.round(median(pieces)!), piece_g_range: [quantile(pieces, 0.25), quantile(pieces, 0.75)], pieces_known: pieces.length } : {}),
+      examples: near.map((x: any) => [x.name, x.brand, x.per100.kcal, x.piece_g]),
+    }
+  })
+}
+

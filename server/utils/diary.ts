@@ -6,6 +6,7 @@ import { categoryKcal, foodCategory } from '../../shared/foodCategory'
 import { checkPer100, pickConfident } from './foodMatch'
 
 const r1 = (n: number) => Math.round(n * 10) / 10
+const uniqBy = <T>(xs: T[], key: (x: T) => unknown) => { const seen = new Set(); return xs.filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true }) }
 const r2 = (n: number) => Math.round(n * 100) / 100
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const
 
@@ -249,21 +250,24 @@ export async function resolveItems(uid: string, list: LogItem[], by?: string | n
   const needsChoice: { name: string, grams: number, candidates: Choice[], hint: string }[] = []
   const other = by && by !== uid ? by : null
   for (const item of list) {
-    if (item.product_id || item.per100) { items.push(item); continue }
-    const mine = (await searchMyProducts(uid, item.name, 5, other)).map(p => ({
+    if (item.product_id || item.per100) { items.push(clean(item)); continue }
+    const names = [item.name, ...(item.aliases ?? [])]
+    const found = uniqBy((await Promise.all(names.map(n => searchMyProducts(uid, n, 5, other)))).flat(), p => p.id)
+    const mine = found.map(p => ({
       name: p.name, brand: p.brand, barcode: p.barcode, per100: p.per100, source: p.source, product_id: p.id,
       from: ('shared' in p && p.shared ? 'shared' : 'mine') as Choice['from'],
     }))
-    const hit = pickConfident(item.name, mine)
-    if (hit) { items.push({ ...item, product_id: hit.product_id }); continue }
+    const hit = names.map(n => pickConfident(n, mine)).find(Boolean)
+    if (hit) { items.push({ ...clean(item), product_id: hit.product_id }); continue }
 
-    const past = await pastEntryValues(uid, item.name)
-    if (past) { items.push({ ...item, per100: past.per100, source: past.source }); continue }
+    let past: Awaited<ReturnType<typeof pastEntryValues>> = null
+    for (const n of names) if (!past) past = await pastEntryValues(uid, n)
+    if (past) { items.push({ ...clean(item), per100: past.per100, source: past.source }); continue }
 
     let off: Choice[] = []
     if (!mine.length) {
       try {
-        off = (await offSearch(item.name, 6))
+        off = uniqBy((await Promise.all(names.map(n => offSearch(n, 6)))).flat(), o => o.barcode)
           .filter(o => o.per100 && !checkPer100(o.name, o.per100).length)
           .slice(0, 3).map(o => ({ name: o.name, brand: o.brand, barcode: o.barcode, per100: o.per100!, source: 'off', from: 'off' as const }))
       } catch { /* Open Food Facts down or rate-limited: no choices from it */ }
@@ -273,11 +277,13 @@ export async function resolveItems(uid: string, list: LogItem[], by?: string | n
       name: item.name, grams: item.grams, candidates,
       hint: candidates.length
         ? 'Not logged yet: pick one and call log_food again with its product_id (or its per100 and source), or ask which one it was.'
-        : 'Not logged yet: nothing matched. Try search_products with the Polish name or the brand, read the label, or log per100 with source "generic" (standard values) or "estimate".',
+        : 'Not logged yet: nothing matched. Try search_products with Polish names or the brand (variants), read the label, or for loose food (bakery, café) call similar_products with its category and log the median with source "estimate"; for a plain food log standard values with source "generic".',
     })
   }
   return { items, needsChoice }
 }
+
+const clean = ({ aliases: _a, ...item }: LogItem) => item
 
 /** Values of the latest past entry with the same name (normalised), if it came from a label, OFF or standard values. */
 async function pastEntryValues(uid: string, name: string) {
@@ -357,12 +363,17 @@ export async function searchMyProducts(uid: string, query: string, limit = 10, a
 }
 
 /** also: the person logging for uid (a connection); their own products are searched too, marked shared. */
-export async function searchProducts(uid: string, query: string, also?: string | null) {
+export async function searchProducts(uid: string, query: string, also?: string | null, variants: string[] = []) {
   if (query.trim().length < 2) throw createError({ statusCode: 400, statusMessage: 'Query must be at least 2 characters' })
-  const mine = await searchMyProducts(uid, query, 10, also)
+  // the query plus up to 3 other wordings ("cynamonka", "bułka cynamonowa"): results merged, first query first
+  const queries = [...new Set([query, ...variants].map(q => q.trim()).filter(q => q.length >= 2))].slice(0, 4)
+  const mine = uniqBy((await Promise.all(queries.map(q => searchMyProducts(uid, q, 10, also)))).flat(), p => p.id).slice(0, 10)
   let off: Awaited<ReturnType<typeof offSearch>> = []
   let offError: string | null = null
-  try { off = await offSearch(query) } catch (e: any) { offError = e?.statusMessage || e?.message || 'Open Food Facts unavailable' }
+  for (const q of queries) {
+    try { off.push(...await offSearch(q)) } catch (e: any) { offError = e?.statusMessage || e?.message || 'Open Food Facts unavailable' }
+  }
+  off = uniqBy(off, o => o.barcode).slice(0, 12)
   const known = new Set(mine.map(m => m.barcode).filter(Boolean))
   return {
     results: [

@@ -25,3 +25,10 @@ describe('brandText', async () => {
     expect(brandText(undefined)).toBeNull()
   })
 })
+
+describe('brandText entities', async () => {
+  const { brandText } = await import('../server/utils/off')
+  it('decodes HTML entities in brand tags', () => {
+    expect(brandText(['xx:ТД &quot;Волконский&quot;'])).toBe('ТД "Волконский"')
+  })
+})

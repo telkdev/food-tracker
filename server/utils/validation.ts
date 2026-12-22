@@ -21,6 +21,8 @@ export const logItemSchema = z.object({
   name: z.string().trim().min(1).max(200),
   grams: z.number().positive().max(5000),
   product_id: z.uuid().optional(),
+  // other names to look it up by when sent without product_id and per100 (e.g. Polish names of a Russian one)
+  aliases: z.array(z.string().trim().min(2).max(100)).max(3).optional(),
   per100: per100Schema.optional(),
   source: entrySourceSchema.optional(),
   note: z.string().max(500).optional(),
