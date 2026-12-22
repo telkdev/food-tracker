@@ -24,7 +24,7 @@ describe('buildReport', () => {
       e('2026-11-10', 'шоколад', 50, 500, 5, { category: 'sweet' }), // 250
       e('2026-11-10', 'хлеб', 100, 250, 8), // 250, no category → regular
     ]))
-    expect(r.categories.pct).toEqual({ healthy: 31, regular: 16, fastfood: 38, sweet: 16, processed: 0 })
+    expect(r.categories.pct).toEqual({ healthy: 31, regular: 16, fastfood: 38, junk: 0, sweet: 16, processed: 0 })
     expect(r.categories.fastfood_days).toBe(2)
     expect(r.categories.top_less_healthy.map(f => [f.name, f.category, f.times])).toEqual([['бургер', 'fastfood', 2], ['шоколад', 'sweet', 1]])
   })

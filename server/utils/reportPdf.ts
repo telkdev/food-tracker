@@ -27,7 +27,7 @@ const STR = {
     estimate: 'Записано «на глаз»', estimateHint: 'доля ккал без этикетки',
     chartKcal: 'Калории по дням', chartP: 'Белок по дням, г', goalLine: 'цель', partialDay: 'неполный день', overDay: 'больше цели',
     energy: 'Энергия из БЖУ (в среднем)', mealShare: 'Калории по приёмам пищи',
-    cats: 'Качество еды (доля калорий)', healthy: 'Полезное', regular: 'Обычное', fastfood: 'Фастфуд', sweet: 'Сладкое', processed: 'Снеки, колбасы', lessHealthy: 'Больше всего калорий из фастфуда, сладкого и снеков', ffDays: (a: number, b: number) => `фастфуд в ${a} из ${b} дн.`,
+    cats: 'Качество еды (доля калорий)', healthy: 'Полезное', regular: 'Обычное', fastfood: 'Фастфуд', junk: 'Джанк-фуд', sweet: 'Сладкое', processed: 'Колбасы', lessHealthy: 'Больше всего калорий из фастфуда, джанка, сладкого и колбас', ffDays: (a: number, b: number) => `фастфуд или джанк в ${a} из ${b} дн.`,
     breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', snack: 'Перекус',
     daily: 'По дням', date: 'Дата', est: 'На глаз',
     topKcal: 'Основные источники калорий', topP: 'Основные источники белка', food: 'Продукт', times: 'Раз', share: '% ккал', pShare: '% белка',
@@ -55,7 +55,7 @@ const STR = {
     estimate: 'Записано «на око»', estimateHint: 'частка ккал без етикетки',
     chartKcal: 'Калорії по днях', chartP: 'Білок по днях, г', goalLine: 'ціль', partialDay: 'неповний день', overDay: 'більше цілі',
     energy: 'Енергія з БЖВ (в середньому)', mealShare: 'Калорії за прийомами їжі',
-    cats: 'Якість їжі (частка калорій)', healthy: 'Корисне', regular: 'Звичайне', fastfood: 'Фастфуд', sweet: 'Солодке', processed: 'Снеки, ковбаси', lessHealthy: 'Найбільше калорій з фастфуду, солодкого і снеків', ffDays: (a: number, b: number) => `фастфуд у ${a} з ${b} дн.`,
+    cats: 'Якість їжі (частка калорій)', healthy: 'Корисне', regular: 'Звичайне', fastfood: 'Фастфуд', junk: 'Джанк-фуд', sweet: 'Солодке', processed: 'Ковбаси', lessHealthy: 'Найбільше калорій з фастфуду, джанку, солодкого і ковбас', ffDays: (a: number, b: number) => `фастфуд чи джанк у ${a} з ${b} дн.`,
     breakfast: 'Сніданок', lunch: 'Обід', dinner: 'Вечеря', snack: 'Перекус',
     daily: 'По днях', date: 'Дата', est: 'На око',
     topKcal: 'Основні джерела калорій', topP: 'Основні джерела білка', food: 'Продукт', times: 'Разів', share: '% ккал', pShare: '% білка',
@@ -83,7 +83,7 @@ const STR = {
     estimate: 'Logged by estimate', estimateHint: 'share of kcal, no label',
     chartKcal: 'Calories by day', chartP: 'Protein by day, g', goalLine: 'goal', partialDay: 'partial day', overDay: 'over goal',
     energy: 'Energy from macros (average)', mealShare: 'Calories by meal',
-    cats: 'Food quality (share of kcal)', healthy: 'Healthy', regular: 'Regular', fastfood: 'Fast food', sweet: 'Sweets', processed: 'Snacks, sausages', lessHealthy: 'Most kcal from fast food, sweets and snacks', ffDays: (a: number, b: number) => `fast food on ${a} of ${b} days`,
+    cats: 'Food quality (share of kcal)', healthy: 'Healthy', regular: 'Regular', fastfood: 'Fast food', junk: 'Junk food', sweet: 'Sweets', processed: 'Sausages', lessHealthy: 'Most kcal from fast food, junk, sweets and sausages', ffDays: (a: number, b: number) => `fast food or junk on ${a} of ${b} days`,
     breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack',
     daily: 'By day', date: 'Date', est: 'Est.',
     topKcal: 'Top calorie sources', topP: 'Top protein sources', food: 'Food', times: 'Times', share: '% kcal', pShare: '% protein',
@@ -112,7 +112,7 @@ const C = {
   accent: '#2e6a4e', accentSoft: '#cfe0d4', over: '#a84f37', overSoft: '#e9c4b6',
   protein: '#a35d84', fat: '#a07c2e', carbs: '#4f80ad', water: '#3a86b0', partial: '#cfc9bc',
   // food categories, as on Today (tokens.css --cat-*)
-  healthy: '#4f7f3f', regular: '#c4beb2', fastfood: '#c8702a', sweet: '#b25d6e', processed: '#7d6aa0',
+  healthy: '#4f7f3f', regular: '#c4beb2', fastfood: '#c8702a', junk: '#8a5a2b', sweet: '#b25d6e', processed: '#7d6aa0',
 }
 
 export interface ReportFonts { regular: Buffer, medium: Buffer, bold: Buffer }

@@ -1,8 +1,8 @@
-import { and, asc, between, desc, eq, ilike, inArray, lte, or, sql } from 'drizzle-orm'
+import { and, asc, between, desc, eq, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm'
 import type { Entry, Product, Settings } from '../db/schema'
 import { computeStreak, type Streak } from './streak'
 import { EXTRA_KEYS, fillExtras100, type ExtraKey } from '../../shared/nutrientDefaults'
-import { categoryKcal, foodCategory } from '../../shared/foodCategory'
+import { categoryKcal, foodCategory, isFoodCategory, type FoodCategory } from '../../shared/foodCategory'
 import { checkPer100, pickConfident } from './foodMatch'
 
 const r1 = (n: number) => Math.round(n * 10) / 10
@@ -60,8 +60,12 @@ export function entryExtras(e: ExtrasRow): Record<ExtraKey, number> & { est: Ext
   return { fiber: g('fiber', 2), sugar: g('sugar', 2), salt: g('salt', 3), est: estimated }
 }
 
-/** Category of one entry (healthy, fast food, sweet…), from its name and per-100 g values; see shared/foodCategory.ts. */
-export function entryCategory(e: Pick<Entry, 'name' | 'kcal100' | 'c100' | 'sugar100'>) {
+/**
+ * Category of an entry or product (healthy, fast food, junk, sweet…): the one set by hand, otherwise guessed from
+ * its name and per-100 g values (shared/foodCategory.ts).
+ */
+export function entryCategory(e: { name: string, kcal100: number, c100: number, sugar100: number | null, category?: string | null }): FoodCategory {
+  if (isFoodCategory(e.category)) return e.category
   return foodCategory({ name: e.name, kcal: e.kcal100, c: e.c100, sugar: e.sugar100 })
 }
 
@@ -76,6 +80,7 @@ function publicEntry(e: Entry) {
     // which of fiber / sugar / salt are estimated by food type (not from a label or database)
     ...(x.est.length ? { extras_est: x.est } : {}),
     category: entryCategory(e),
+    ...(e.category ? { category_manual: true } : {}),
     source: e.source, note: e.note, product_id: e.productId, logged_at: e.loggedAt,
     ...(e.loggedBy ? { logged_by: e.loggedBy } : {}),
   }
@@ -86,6 +91,8 @@ function publicProduct(p: Product) {
     id: p.id, name: p.name, brand: p.brand, barcode: p.barcode,
     per100: per100Of(p),
     source: p.source, note: p.note,
+    category: entryCategory(p),
+    ...(p.category ? { category_manual: true } : {}),
   }
 }
 
@@ -222,6 +229,8 @@ export async function logFood(uid: string, input: LogFoodInput, by?: string | nu
       userId: uid, date, meal, productId: prod?.userId === uid ? prod.id : null, name: item.name, grams: item.grams,
       ...per100Cols(per100),
       source, note: item.note ?? null,
+      // set by hand on the product (or passed with the item) travels with the entry
+      category: item.category ?? prod?.category ?? null,
       loggedBy: by && by !== uid ? by : null,
     }
   })
@@ -302,11 +311,27 @@ export async function updateEntry(uid: string, id: string, patch: UpdateEntryInp
   if (patch.date !== undefined) set.date = patch.date
   if (patch.note !== undefined) set.note = patch.note
   if (patch.name !== undefined) set.name = patch.name
+  if (patch.category !== undefined) set.category = patch.category
   if (!Object.keys(set).length) throw createError({ statusCode: 400, statusMessage: 'Nothing to update' })
   const [row] = await useDb().update(schema.entries).set(set).where(and(eq(schema.entries.userId, uid), eq(schema.entries.id, id), onlyOwn ? eq(schema.entries.loggedBy, onlyOwn) : undefined)).returning().catch(dbError)
   if (!row) throw createError({ statusCode: 404, statusMessage: onlyOwn ? 'Entry not found among the ones you added (the owner has not allowed you to edit others)' : 'Entry not found' })
+  // a category fixed once is fixed for that food: its product and its other entries, or entries with the same name
+  if (patch.category !== undefined && !onlyOwn) await spreadCategory(uid, row, patch.category)
   scheduleGoogleSync(uid, row.date)
   return publicEntry(row)
+}
+
+/** Copy a hand-set category (or null = guess again) to the entry's product and its entries, or to entries of the same name. */
+async function spreadCategory(uid: string, row: Entry, category: FoodCategory | null) {
+  const db = useDb()
+  const e = schema.entries
+  if (row.productId) {
+    await db.update(schema.products).set({ category, updatedAt: new Date() }).where(and(eq(schema.products.userId, uid), eq(schema.products.id, row.productId)))
+    await db.update(e).set({ category }).where(and(eq(e.userId, uid), eq(e.productId, row.productId)))
+  }
+  else {
+    await db.update(e).set({ category }).where(and(eq(e.userId, uid), isNull(e.productId), sql`f_unaccent(lower(trim(${e.name}))) = f_unaccent(lower(trim(${row.name})))`))
+  }
 }
 
 export async function deleteEntry(uid: string, id: string, onlyOwn?: string | null) {
@@ -391,12 +416,14 @@ export async function upsertProduct(uid: string, input: UpsertProductInput) {
     userId: uid, name: input.name, brand: input.brand ?? null, barcode,
     ...per100Cols(input.per100),
     source: input.source, note: input.note ?? null,
+    ...(input.category !== undefined ? { category: input.category } : {}),
   }
   const db = useDb()
   const q = barcode
     ? db.insert(schema.products).values(values).onConflictDoUpdate({ target: [schema.products.userId, schema.products.barcode], set: { ...values, updatedAt: new Date() } })
     : db.insert(schema.products).values(values)
   const [row] = await q.returning().catch(dbError)
+  if (input.category !== undefined) await setProductEntriesCategory(uid, row!.id, input.category)
   return publicProduct(row!)
 }
 
@@ -430,9 +457,17 @@ export async function updateProduct(uid: string, id: string, input: UpsertProduc
     name: input.name, brand: input.brand ?? null, barcode,
     ...per100Cols(input.per100),
     source: input.source, note: input.note ?? null, updatedAt: new Date(),
+    ...(input.category !== undefined ? { category: input.category } : {}),
   }).where(and(eq(schema.products.userId, uid), eq(schema.products.id, id))).returning().catch(dbError)
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
+  if (input.category !== undefined) await setProductEntriesCategory(uid, id, input.category)
   return publicProduct(row)
+}
+
+/** A product's hand-set category goes to all its entries, past ones included. */
+async function setProductEntriesCategory(uid: string, productId: string, category: FoodCategory | null) {
+  const e = schema.entries
+  await useDb().update(e).set({ category }).where(and(eq(e.userId, uid), eq(e.productId, productId)))
 }
 
 /** Past entries keep their per-100 g snapshot (product_id is set to null). */
