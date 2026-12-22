@@ -66,3 +66,38 @@ export function checkPer100(name: string, v: Per100Like): string[] {
   }
   return out
 }
+
+/** Median of the finite numbers (null when none). */
+export function median(xs: (number | null | undefined)[]) {
+  const v = xs.filter((x): x is number => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b)
+  if (!v.length) return null
+  const m = Math.floor(v.length / 2)
+  return v.length % 2 ? v[m]! : (v[m - 1]! + v[m]!) / 2
+}
+
+/** Value at a quantile (0–1) by nearest rank, for a "from–to" range that ignores outliers. */
+export function quantile(xs: number[], q: number) {
+  const v = [...xs].sort((a, b) => a - b)
+  if (!v.length) return null
+  return v[Math.min(v.length - 1, Math.max(0, Math.round(q * (v.length - 1))))]!
+}
+
+/**
+ * Weight of one piece in grams from Open Food Facts fields:
+ * serving_quantity when it looks like one piece, else the pack weight divided by a piece count in `quantity`
+ * ("320 g (4 stk.)", "4 szt. 240 g", "2 x 45 g"). Null when it can't be told.
+ */
+export function pieceWeight(h: { serving_quantity?: unknown, product_quantity?: unknown, quantity?: unknown }) {
+  const serving = Number(h.serving_quantity)
+  if (Number.isFinite(serving) && serving >= 10 && serving <= 500) return serving
+  const q = typeof h.quantity === 'string' ? h.quantity.toLowerCase() : ''
+  const times = q.match(/(\d+)\s*[x×]\s*(\d+(?:[.,]\d+)?)\s*g/)
+  if (times) return Number(times[2]!.replace(',', '.'))
+  const count = q.match(/(\d+)\s*(szt|stk|pcs|pieces|piece|units|unit|st\b|шт)/)
+  const total = Number(h.product_quantity) || Number(q.match(/(\d+(?:[.,]\d+)?)\s*g\b/)?.[1]?.replace(',', '.'))
+  if (count && Number(count[1]) > 0 && Number.isFinite(total) && total > 0) {
+    const g = total / Number(count[1])
+    return g >= 10 && g <= 500 ? Math.round(g) : null
+  }
+  return null
+}

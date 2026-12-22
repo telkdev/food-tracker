@@ -63,3 +63,21 @@ describe('checkPer100', () => {
     expect(checkPer100('Сыр Rajski', { kcal: 338, p: 26, f: 26, c: 0 })).toEqual([])
   })
 })
+
+describe('median / quantile / pieceWeight', async () => {
+  const { median, quantile, pieceWeight } = await import('../server/utils/foodMatch')
+  it('median and quantile', () => {
+    expect(median([3, 1, 2])).toBe(2)
+    expect(median([4, 1, 2, 3])).toBe(2.5)
+    expect(median([null, undefined])).toBeNull()
+    expect(quantile([325, 341, 363, 365, 373, 373, 375], 0.1)).toBe(341)
+  })
+  it('piece weight from Open Food Facts fields', () => {
+    expect(pieceWeight({ serving_quantity: 90 })).toBe(90)
+    expect(pieceWeight({ quantity: '320 g (4 stk.)', product_quantity: 320 })).toBe(80)
+    expect(pieceWeight({ quantity: '2 x 45 g' })).toBe(45)
+    expect(pieceWeight({ quantity: '4 szt. 240 g' })).toBe(60)
+    expect(pieceWeight({ quantity: '300 g' })).toBeNull()
+    expect(pieceWeight({ serving_quantity: 1000, quantity: '1 kg' })).toBeNull()
+  })
+})

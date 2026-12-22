@@ -69,13 +69,13 @@ export function buildMcpServer(uid: string) {
   // tag replies for another person's diary so the confirmation names them
   const forOf = async (target: string) => (target === uid ? {} : { for_user: target, for_name: await userDisplayName(target) })
   const server = new McpServer(
-    { name: 'food-tracker', title: 'Food Tracker', version: '0.8.0' },
+    { name: 'food-tracker', title: 'Food Tracker', version: '0.9.0' },
     { instructions: [
       'Personal food diary of the signed-in user. This server IS the diary: an entry exists only if log_food or log_meal returned it. All values are per 100 g; the server computes totals. Dates are local Europe/Warsaw.',
       'Water and other drinks without calories (still or sparkling water, unsweetened tea, black coffee, herbal tea) go to log_water in ml, never to log_food. Drinks with calories (milk, juice, cola, latte, kefir, protein shake) go to log_food only and do not count as water.',
       'When the user says they ate or drank something, or asks to log, record, add or save food (e.g. "запиши", "записать", "внеси", "запиши в приложение", "я съел", "I had", "log this"), log it here in this same turn with log_food or log_meal. Never put it into a draft, note, artifact, document, memory, canvas or a table in the chat instead, and never only say you will log it later. If grams are missing for some items, log the items you can and ask about the rest in the same reply, then log them as soon as he answers. After logging, confirm briefly with what was saved and the day totals returned by the call.',
       'At the start of every conversation about food, call get_context once: it returns his standing rules (follow them), his usual meals and his most frequent products with the grams he usually eats.',
-      'Prefer, in order: a usual meal (log_meal), a frequent or saved product (product_id), search_products (his products, then Open Food Facts for packaged food: search with the Polish product name and brand as printed on the pack), and only then your own values. For food without a pack you can also send log_food items with only name and grams: the server fills the values from his products and past entries, or returns needs_choice. Your own per100 is only for values read from a label, standard values for a plain food (source "generic") or a real guess (source "estimate", with the reason in note). For a restaurant or home dish, log its parts (meat, side, sauce, oil) as separate items instead of one guessed dish.',
+      'Prefer, in order: a usual meal (log_meal), a frequent or saved product (product_id), search_products (his products, then Open Food Facts for packaged food: search with the Polish product name and brand as printed on the pack), and only then your own values. For food without a pack you can also send log_food items with only name and grams: the server fills the values from his products and past entries, or returns needs_choice. Your own per100 is only for values read from a label, standard values for a plain food (source "generic") or a real guess (source "estimate", with the reason in note). For a restaurant or home dish, log its parts (meat, side, sauce, oil) as separate items instead of one guessed dish. For loose shop bakery or a café pastry with no card of its own, use similar_products (median of the same category) instead of a number from memory. Products here have Polish names: when he names food in Russian or Ukrainian, pass Polish wordings as variants (search_products) or aliases (log_food). Food sold by the piece: ask for the weight or ask him to weigh one once; the grams he logged last are kept in get_context.frequent.',
       'Ask for grams instead of guessing; a guess must be logged with source "estimate".',
       'When he states a lasting habit or corrects you ("I always weigh rice cooked", "my mug is 300 ml"), save it with set_preference.',
       'The server sleeps when idle and takes up to ~60 s to wake. If a call times out or fails with a connection or 5xx error, tell the user the diary is waking up, wait ~30 s and retry the same call, up to 3 times, before reporting a failure. Retrying a log is safe only if the failed call returned nothing: check get_day first so nothing is logged twice.',
@@ -109,6 +109,7 @@ export function buildMcpServer(uid: string) {
         name: z.string().describe('What was eaten, with raw/cooked where relevant'),
         grams: z.number().describe('Edible weight in grams'),
         product_id: z.string().optional().describe('id from search_products / lookup_barcode / upsert_product'),
+        aliases: z.array(z.string()).max(3).optional().describe('Up to 3 other names to look it up by when sent without product_id and per100, e.g. Polish names ("cynamonka", "bułka cynamonowa") for "булочка с корицей"'),
         per100: per100.optional(),
         source: z.enum(['label', 'off', 'generic', 'estimate']).optional(),
         note: z.string().optional(),
@@ -218,16 +219,29 @@ export function buildMcpServer(uid: string) {
   server.registerTool('search_products', {
     title: 'Search products',
     description: 'Search the user\'s saved products (from "mine", preferred; with for_user also your own products, from "yours", which can be logged for them by product_id) and then Open Food Facts. Each result has origin and per-100 g values. Products from my_products have an id you can pass to log_food; for an Open Food Facts result, either pass its per100 with source "off" or save it first with upsert_product. Matching is forgiving (parts of words, any order, diacritics optional, small typos); Open Food Facts results are only products sold in Poland. Queries in Polish, English or Russian are fine; brand names help.',
-    inputSchema: { query: z.string().describe('Product name, brand or barcode'), for_user: forUser.describe('Search the products of a person who shared their diary with him, instead of his (login or name from get_context.connections)') },
+    inputSchema: { query: z.string().describe('Product name, brand or barcode'), variants: z.array(z.string()).max(3).optional().describe('Up to 3 other wordings searched too, results merged: Polish names, with and without the brand or shop, e.g. ["cynamonka", "bułka cynamonowa", "drożdżówka z cynamonem"]'), for_user: forUser.describe('Search the products of a person who shared their diary with him, instead of his (login or name from get_context.connections)') },
     annotations: { readOnlyHint: true },
-  }, tool('search_products', async ({ query, for_user }: { query: string, for_user?: string }) => {
+  }, tool('search_products', async ({ query, variants, for_user }: { query: string, variants?: string[], for_user?: string }) => {
     const target = (await resolveTarget(uid, for_user)).target
-    const r = await searchProducts(target, query, target === uid ? null : uid)
+    const r = await searchProducts(target, query, target === uid ? null : uid, variants ?? [])
     return {
       results: r.results.map(x => ({ from: x.origin === 'my_products' ? ('shared' in x && x.shared ? 'yours' : 'mine') : 'off', ...(x.id ? { id: x.id } : {}), name: x.name, ...(x.brand ? { brand: x.brand } : {}), ...(x.barcode ? { barcode: x.barcode } : {}), per100: x.per100 })),
       ...(r.off_error ? { off_error: r.off_error } : {}),
     }
   }))
+
+  server.registerTool('similar_products', {
+    title: 'Values of similar products',
+    description: [
+      'For food with no card of its own (loose bakery from a shop like Żabka, a café pastry, a street snack) after search_products found nothing that is the same product.',
+      'Give an Open Food Facts category tag in English without "en:", e.g. cinnamon-rolls, croissants, doughnuts, muffins, pizzas, sandwiches, wraps, pancakes, waffles, brownies, cheesecakes.',
+      'Returns n (products used, from any country, only those whose kcal fit their macros), per100 (median values, ready for log_food), kcal_range (middle 80 %), typical_piece_g and piece_g_range (weight of one piece when known; mini and full-size pieces are mixed, so treat it as a hint) and examples [name, brand, kcal, piece g].',
+      'Log the median with source "estimate" and a note like "median of 9 similar (cinnamon-rolls), 325–375 kcal"; if n is 0 try a broader category.',
+      'Grams: ask how many pieces and whether he can weigh one; only if he cannot, use typical_piece_g × pieces and say it is a typical weight. After the first log, save it with upsert_product (source "estimate", the note) so next time it is found with his grams.',
+    ].join(' '),
+    inputSchema: { category: z.string().describe('Open Food Facts category tag, e.g. "cinnamon-rolls"') },
+    annotations: { readOnlyHint: true },
+  }, tool('similar_products', async ({ category }: { category: string }) => offSimilar(category)))
 
   server.registerTool('lookup_barcode', {
     title: 'Look up a barcode',
