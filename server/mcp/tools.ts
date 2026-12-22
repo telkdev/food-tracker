@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
 
+const foodCat = z.enum(['healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed'])
+
 // Compact output: no indentation, rounded numbers, empty fields dropped. Every char here lands in Claude's context.
 const r1 = (n: number | null | undefined) => n == null ? n : Math.round(n * 10) / 10
 type AnyEntry = { id: string, meal?: string, name: string, grams: number, kcal: number | null, p: number | null, f: number | null, c: number | null, source: string, note?: string | null, category?: string }
@@ -113,6 +115,7 @@ export function buildMcpServer(uid: string) {
         per100: per100.optional(),
         source: z.enum(['label', 'off', 'generic', 'estimate']).optional(),
         note: z.string().optional(),
+        category: foodCat.optional().describe('Only when he says what category it is; otherwise the server guesses it from the name'),
       })).min(1),
     },
   }, tool('log_food', async (args: { for_user?: string }) => {
@@ -198,7 +201,7 @@ export function buildMcpServer(uid: string) {
 
   server.registerTool('get_day', {
     title: 'Get a diary day',
-    description: 'Entries grouped by meal (empty meals omitted; g = grams, src = source, cat = food category guessed from name and values: healthy, regular, fastfood, sweet, processed), kcal_by_category, totals, goal and kcal left for one day (default today), and the current streak (as of today, whatever date is asked).',
+    description: 'Entries grouped by meal (empty meals omitted; g = grams, src = source, cat = food category: healthy, regular, fastfood, junk, sweet, processed; guessed from the name unless set by hand), kcal_by_category, totals, goal and kcal left for one day (default today), and the current streak (as of today, whatever date is asked).',
     inputSchema: { date: date.optional(), for_user: forUser },
     annotations: { readOnlyHint: true },
   }, tool('get_day', async ({ date, for_user }: { date?: string, for_user?: string }) => {
@@ -255,15 +258,17 @@ export function buildMcpServer(uid: string) {
     inputSchema: {
       name: z.string(), brand: z.string().optional(), barcode: z.string().optional(),
       per100, source: z.enum(['label', 'off', 'generic', 'estimate']), note: z.string().optional(),
+      category: foodCat.nullable().optional().describe('Set by hand (null = guess from the name again); also applied to all entries of this product'),
     },
   }, tool('upsert_product', async args => upsertProduct(uid, parseOr400(upsertProductSchema, args))))
 
   server.registerTool('update_entry', {
     title: 'Edit an entry',
-    description: 'Change grams, meal, date, name or note of an existing entry (ids come from get_day). Totals are recomputed.',
+    description: 'Change grams, meal, date, name, note or food category of an existing entry (ids come from get_day). Totals are recomputed. category: when he says a food is in the wrong category (e.g. "это не фастфуд, а обычная еда"); it is applied to the entry\'s product and all its entries (or all entries with the same name), and null goes back to the guess.',
     inputSchema: {
       id: z.string(), grams: z.number().optional(), meal: meal.optional(), date: date.optional(),
       name: z.string().optional(), note: z.string().nullable().optional(), for_user: forUser,
+      category: foodCat.nullable().optional().describe('healthy | regular | fastfood (burger, pizza, shawarma) | junk (fries, nuggets, chips, instant noodles) | sweet | processed (sausages, ham); null = guess again'),
     },
   }, tool('update_entry', async ({ id, for_user, ...patch }: { id: string, for_user?: string } & Record<string, unknown>) => {
     const { target, onlyOwn } = await resolveTarget(uid, for_user, 'edit')
@@ -410,7 +415,7 @@ export function buildMcpServer(uid: string) {
     description: [
       'Summary for a period (a week, a month, any range up to a year) as a coach would read it: averages over complete days',
       '(days under 40% of the kcal goal are partial and left out), goals, days within ±10% kcal, days with protein ≥ 90% of goal, average fat and carbs vs goals, current weight,',
-      'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, food categories (share of kcal that was healthy / regular / fast food / sweet / processed, days with fast food, the worst offenders), top foods by kcal, protein, fat and carbs,',
+      'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, food categories (share of kcal that was healthy / regular / fast food / sweet / processed, days with fast food or junk, the worst offenders), top foods by kcal, protein, fat and carbs,',
       'weight change, and per-day totals. pdf_url downloads the same report as a PDF in a browser where he is logged in to the app;',
       'in the app it is Week → "PDF-отчёт", which can share it straight to Telegram. Use this when he asks for a report or a summary for his coach.',
       'The PDF is in his report language (Settings → report language, Ukrainian by default, returned as report_lang); pass lang only when he asks for another language this time.',

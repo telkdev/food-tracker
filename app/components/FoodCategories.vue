@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { FOOD_CATEGORIES, type FoodCategory } from '~/utils/types'
+import { CATEGORY_KEY, FOOD_CATEGORIES, type FoodCategory } from '~/utils/types'
 
 /**
- * How the day's kcal split across food categories (healthy, regular, fast food, sweets, snacks/sausages).
+ * How the day's kcal split across food categories (healthy, regular, fast food, junk, sweets, sausages).
  * The server guesses each food's category from its name and sugar (shared/foodCategory.ts).
  */
 const props = defineProps<{ categories: Record<FoodCategory, number> }>()
 const { t } = useT()
 
-const KEY: Record<FoodCategory, 'catHealthy' | 'catRegular' | 'catFastfood' | 'catSweet' | 'catProcessed'> = {
-  healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', sweet: 'catSweet', processed: 'catProcessed',
-}
+const KEY = CATEGORY_KEY
 const total = computed(() => FOOD_CATEGORIES.reduce((a, c) => a + (props.categories[c] ?? 0), 0))
 const parts = computed(() => FOOD_CATEGORIES
   .map(c => ({ c, kcal: props.categories[c] ?? 0, label: t(KEY[c]) }))
@@ -46,6 +44,7 @@ const parts = computed(() => FOOD_CATEGORIES
 .c-healthy { background: var(--cat-healthy); }
 .c-regular { background: var(--cat-regular); }
 .c-fastfood { background: var(--cat-fastfood); }
+.c-junk { background: var(--cat-junk); }
 .c-sweet { background: var(--cat-sweet); }
 .c-processed { background: var(--cat-processed); }
 </style>

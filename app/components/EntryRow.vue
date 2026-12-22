@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type { Entry } from '~/utils/types'
+import { CATEGORY_KEY, type Entry } from '~/utils/types'
 const props = defineProps<{ entry: Entry }>()
 defineEmits<{ open: [Entry] }>()
 const { t, n } = useT()
-const CAT = { healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', sweet: 'catSweet', processed: 'catProcessed' } as const
-const catLabel = computed(() => props.entry.category ? t(CAT[props.entry.category]) : '')
+const catLabel = computed(() => props.entry.category ? t(CATEGORY_KEY[props.entry.category]) : '')
 const approx = computed(() => props.entry.source === 'estimate')
 // written by a connected person (or by me into their diary)
 const conns = useConnections()
@@ -49,6 +48,7 @@ const by = computed(() => {
 .c-healthy { background: var(--cat-healthy); }
 .c-regular { background: var(--cat-regular); }
 .c-fastfood { background: var(--cat-fastfood); }
+.c-junk { background: var(--cat-junk); }
 .c-sweet { background: var(--cat-sweet); }
 .c-processed { background: var(--cat-processed); }
 .grams { white-space: nowrap; flex: none; color: var(--ink-2); }

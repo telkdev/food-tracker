@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Per100, Product, ProductSource, SearchResult } from '~/utils/types'
+import type { FoodCategory, Per100, Product, ProductSource, SearchResult } from '~/utils/types'
 import { errMsg, parseDecimal } from '~/utils/format'
+import { foodCategory } from '~~/shared/foodCategory'
 
 /** Create (product = 'new') or edit a saved product. */
 const props = defineProps<{ product: Product | 'new' | null }>()
@@ -8,6 +9,9 @@ const emit = defineEmits<{ close: [], saved: [Product, boolean], delete: [Produc
 const { t, n } = useT()
 
 const f = reactive({ name: '', brand: '', barcode: '', kcal: '', p: '', f: '', c: '', fiber: '', sugar: '', salt: '', source: 'label' as ProductSource })
+// food category set by hand; null = guessed from the name
+const category = ref<FoodCategory | null>(null)
+const savedCategory = computed(() => props.product && props.product !== 'new' && props.product.category_manual ? props.product.category ?? null : null)
 // optional extras: '' = unknown (not 0)
 const xs = (v?: number) => v === undefined || v === null ? '' : String(v)
 const extrasOf = (p: { fiber?: number, sugar?: number, salt?: number }) => ({ fiber: xs(p.fiber), sugar: xs(p.sugar), salt: xs(p.salt) })
@@ -108,6 +112,7 @@ async function onScanned(code: string) {
 watch(() => props.product, (p) => {
   touched.value = false; error.value = ''; resetSuggest()
   if (!p) return
+  category.value = p !== 'new' && p.category_manual ? p.category ?? null : null
   if (p === 'new') Object.assign(f, { name: '', brand: '', barcode: '', kcal: '', p: '', f: '', c: '', fiber: '', sugar: '', salt: '', source: 'label' })
   else Object.assign(f, { name: p.name, brand: p.brand ?? '', barcode: p.barcode ?? '', kcal: String(p.per100.kcal), p: String(p.per100.p), f: String(p.per100.f), c: String(p.per100.c), ...extrasOf(p.per100), source: p.source })
 }, { immediate: true })
@@ -136,7 +141,9 @@ async function save() {
   touched.value = true
   if (Object.keys(errors.value).length || busy.value) return
   busy.value = true; error.value = ''
-  const body = { name: f.name.trim(), brand: f.brand.trim() || undefined, barcode: f.barcode.replace(/\s/g, '') || undefined, per100: vals.value, source: f.source }
+  const body = { name: f.name.trim(), brand: f.brand.trim() || undefined, barcode: f.barcode.replace(/\s/g, '') || undefined, per100: vals.value, source: f.source,
+    // only when changed: setting it rewrites the category of all the product's entries
+    ...(category.value !== savedCategory.value ? { category: category.value } : {}) }
   try {
     const p = props.product
     const saved = p === 'new' || !p
@@ -148,6 +155,8 @@ async function save() {
   finally { busy.value = false }
 }
 const sources: ProductSource[] = ['label', 'off', 'generic', 'estimate']
+// the category the server guesses from the name while none is set by hand
+const guess = computed(() => foodCategory({ name: f.name, kcal: Number.isFinite(vals.value.kcal) ? vals.value.kcal : 0, c: Number.isFinite(vals.value.c) ? vals.value.c : 0, sugar: vals.value.sugar }))
 </script>
 
 <template>
@@ -220,6 +229,7 @@ const sources: ProductSource[] = ['label', 'off', 'generic', 'estimate']
         </div>
       </div>
       <p v-if="f.source === 'off'" class="attribution">{{ t('offAttribution') }}</p>
+      <CategoryPicker v-model="category" :guess="guess" :hint="t('catSpread')" />
       <p v-if="error" class="ferr">{{ error }}</p>
       <button type="submit" class="sr-only" tabindex="-1">{{ t('save') }}</button>
     </form>

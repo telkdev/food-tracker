@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Entry, Meal } from '~/utils/types'
+import type { Entry, FoodCategory, Meal } from '~/utils/types'
 import { errMsg } from '~/utils/format'
+import { foodCategory } from '~~/shared/foodCategory'
 
 const props = defineProps<{ entry: Entry | null, meal: Meal | null }>()
 const emit = defineEmits<{ close: [], saved: [Entry], delete: [Entry] }>()
@@ -9,6 +10,8 @@ const { t, n } = useT()
 const grams = ref(0)
 const meal = ref<Meal>('breakfast')
 const note = ref('')
+// set by hand; null = auto
+const category = ref<FoodCategory | null>(null)
 const busy = ref(false)
 const error = ref('')
 
@@ -17,10 +20,14 @@ watch(() => props.entry, (e) => {
   grams.value = e.grams
   meal.value = props.meal ?? e.meal ?? 'breakfast'
   note.value = e.note ?? ''
+  category.value = e.category_manual ? e.category ?? null : null
   error.value = ''
 }, { immediate: true })
 
-const changed = computed(() => !!props.entry && (grams.value !== props.entry.grams || meal.value !== (props.meal ?? props.entry.meal) || note.value !== (props.entry.note ?? '')))
+// what the server would guess without a hand-set category
+const guess = computed(() => props.entry ? foodCategory({ name: props.entry.name, kcal: props.entry.per100.kcal, c: props.entry.per100.c, sugar: props.entry.per100.sugar }) : 'regular')
+const savedCategory = computed(() => props.entry?.category_manual ? props.entry.category ?? null : null)
+const changed = computed(() => !!props.entry && (grams.value !== props.entry.grams || meal.value !== (props.meal ?? props.entry.meal) || note.value !== (props.entry.note ?? '') || category.value !== savedCategory.value))
 
 async function save() {
   const e = props.entry
@@ -32,6 +39,7 @@ async function save() {
     if (grams.value !== e.grams) body.grams = grams.value
     if (meal.value !== (props.meal ?? e.meal)) body.meal = meal.value
     if (note.value !== (e.note ?? '')) body.note = note.value.trim() || null
+    if (category.value !== savedCategory.value) body.category = category.value
     const updated = await $fetch<Entry>(`/api/entries/${e.id}`, { method: 'PATCH', body })
     emit('saved', updated)
   }
@@ -67,6 +75,7 @@ const chips = computed(() => {
         <span>{{ t('meal') }}</span>
         <MealPicker v-model="meal" />
       </div>
+      <CategoryPicker v-model="category" :guess="guess" :hint="t('catSpread')" />
       <label class="field">
         <span>{{ t('note') }}</span>
         <input v-model="note" class="input" maxlength="500" autocomplete="off">
