@@ -3,6 +3,7 @@ import { z } from 'zod'
 export const isoDate = z.string().refine(isIsoDate, 'expected a date as YYYY-MM-DD')
 export const mealSchema = z.enum(['breakfast', 'lunch', 'dinner', 'snack'])
 export const entrySourceSchema = z.enum(['label', 'off', 'generic', 'estimate', 'lifesum'])
+export const gramsBasisSchema = z.enum(['weighed', 'package', 'pieces', 'eyeball'])
 export const productSourceSchema = z.enum(['label', 'off', 'generic', 'estimate'])
 
 export const per100Schema = z.object({
@@ -25,6 +26,7 @@ export const logItemSchema = z.object({
   aliases: z.array(z.string().trim().min(2).max(100)).max(3).optional(),
   per100: per100Schema.optional(),
   source: entrySourceSchema.optional(),
+  grams_basis: gramsBasisSchema.optional(),
   note: z.string().max(500).optional(),
 })
 
@@ -40,6 +42,7 @@ export const updateEntrySchema = z.object({
   date: isoDate.optional(),
   note: z.string().max(500).nullable().optional(),
   name: z.string().trim().min(1).max(200).optional(),
+  grams_basis: gramsBasisSchema.nullable().optional(),
 })
 
 export const upsertProductSchema = z.object({
