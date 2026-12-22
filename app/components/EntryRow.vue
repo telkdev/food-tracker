@@ -22,7 +22,7 @@ const by = computed(() => {
       <span class="name">{{ entry.name }}</span>
       <span class="meta">
         <i v-if="entry.category" class="cdot" :class="`c-${entry.category}`" :title="catLabel" :aria-label="catLabel" role="img" />
-        <span class="num grams">{{ n(entry.grams, 1) }} {{ t('g') }}</span>
+        <span class="num grams" :class="{ guess: entry.grams_basis === 'eyeball' }" :title="entry.grams_basis === 'eyeball' ? t('gramsGuessed') : undefined"><span v-if="entry.grams_basis === 'eyeball'" aria-hidden="true">≈</span>{{ n(entry.grams, 1) }} {{ t('g') }}<span v-if="entry.grams_basis === 'eyeball'" class="sr-only">, {{ t('gramsGuessed') }}</span></span>
         <SourceBadge :source="entry.source" />
         <span v-if="by" class="by">{{ by }}</span>
         <span v-if="entry.note" class="note">{{ entry.note }}</span>
@@ -52,6 +52,7 @@ const by = computed(() => {
 .c-sweet { background: var(--cat-sweet); }
 .c-processed { background: var(--cat-processed); }
 .grams { white-space: nowrap; flex: none; color: var(--ink-2); }
+.grams.guess { color: var(--estimate); }
 .by { white-space: nowrap; flex: none; color: var(--accent-soft-ink); }
 .note { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .kcal { flex: none; font-weight: var(--fw-medium); font-size: var(--fs-md); display: flex; align-items: baseline; gap: 2px; }

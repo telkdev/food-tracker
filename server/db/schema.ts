@@ -11,6 +11,8 @@ import {
 
 export const productSource = pgEnum('product_source', ['label', 'off', 'generic', 'estimate'])
 export const entrySource = pgEnum('entry_source', ['label', 'off', 'generic', 'estimate', 'lifesum'])
+export const GRAMS_BASIS = ['weighed', 'package', 'pieces', 'eyeball'] as const
+export type GramsBasis = typeof GRAMS_BASIS[number]
 export const mealEnum = pgEnum('meal', ['breakfast', 'lunch', 'dinner', 'snack'])
 
 // per-100 g value: up to 9999.99
@@ -91,6 +93,9 @@ export const entries = pgTable('entries', {
   sugar: numeric('sugar', { precision: 9, scale: 2, mode: 'number' }).generatedAlwaysAs(sql`round(grams * sugar100 / 100, 2)`),
   salt: numeric('salt', { precision: 9, scale: 3, mode: 'number' }).generatedAlwaysAs(sql`round(grams * salt100 / 100, 3)`),
   source: entrySource('source').notNull(),
+  // where the grams came from (migration 0022): weighed, package (whole pack or its stated portion),
+  // pieces (counted pieces of a known weight), eyeball (a guess). NULL = not said (older entries, app entries)
+  gramsBasis: text('grams_basis').$type<GramsBasis>(),
   note: text('note'),
   // user who wrote the entry when it is not the diary's owner (a connected user); null = the owner
   loggedBy: text('logged_by'),

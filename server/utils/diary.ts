@@ -76,7 +76,7 @@ function publicEntry(e: Entry) {
     // which of fiber / sugar / salt are estimated by food type (not from a label or database)
     ...(x.est.length ? { extras_est: x.est } : {}),
     category: entryCategory(e),
-    source: e.source, note: e.note, product_id: e.productId, logged_at: e.loggedAt,
+    source: e.source, ...(e.gramsBasis ? { grams_basis: e.gramsBasis } : {}), note: e.note, product_id: e.productId, logged_at: e.loggedAt,
     ...(e.loggedBy ? { logged_by: e.loggedBy } : {}),
   }
 }
@@ -163,6 +163,8 @@ export async function getDay(uid: string, date?: string) {
     categories: categoryKcal(rows.map(r => ({ kcal: r.kcal, category: entryCategory(r) }))),
     // kcal from guessed entries (source "estimate"): how approximate the day total is
     estimate_kcal: totals(rows.filter(r => r.source === 'estimate')).kcal,
+    // kcal from entries whose grams were guessed (grams_basis "eyeball"), the other half of how approximate it is
+    grams_guessed_kcal: totals(rows.filter(r => r.gramsBasis === 'eyeball')).kcal,
     remaining_kcal: r1(s.kcalGoal - t.kcal),
     water,
     meals: Object.fromEntries(MEALS.map((m) => {
@@ -221,7 +223,7 @@ export async function logFood(uid: string, input: LogFoodInput, by?: string | nu
     return {
       userId: uid, date, meal, productId: prod?.userId === uid ? prod.id : null, name: item.name, grams: item.grams,
       ...per100Cols(per100),
-      source, note: item.note ?? null,
+      source, gramsBasis: item.grams_basis ?? null, note: item.note ?? null,
       loggedBy: by && by !== uid ? by : null,
     }
   })
@@ -302,6 +304,7 @@ export async function updateEntry(uid: string, id: string, patch: UpdateEntryInp
   if (patch.date !== undefined) set.date = patch.date
   if (patch.note !== undefined) set.note = patch.note
   if (patch.name !== undefined) set.name = patch.name
+  if (patch.grams_basis !== undefined) set.gramsBasis = patch.grams_basis
   if (!Object.keys(set).length) throw createError({ statusCode: 400, statusMessage: 'Nothing to update' })
   const [row] = await useDb().update(schema.entries).set(set).where(and(eq(schema.entries.userId, uid), eq(schema.entries.id, id), onlyOwn ? eq(schema.entries.loggedBy, onlyOwn) : undefined)).returning().catch(dbError)
   if (!row) throw createError({ statusCode: 404, statusMessage: onlyOwn ? 'Entry not found among the ones you added (the owner has not allowed you to edit others)' : 'Entry not found' })

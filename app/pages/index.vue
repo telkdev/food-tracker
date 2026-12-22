@@ -154,6 +154,10 @@ const estimatePct = computed(() => {
   const est = day.value?.estimate_kcal ?? 0
   return est > 0 && eaten.value > 0 ? Math.round(est / eaten.value * 100) : 0
 })
+const gramsGuessPct = computed(() => {
+  const g = day.value?.grams_guessed_kcal ?? 0
+  return g > 0 && eaten.value > 0 ? Math.round(g / eaten.value * 100) : 0
+})
 const anyOff = computed(() => !!day.value && MEALS.some(m => day.value!.meals[m].entries.some(e => e.source === 'off')))
 const macros = computed(() => {
   const tt = day.value?.totals ?? { kcal: 0, p: 0, f: 0, c: 0 }
@@ -369,7 +373,7 @@ const greeting = computed(() => {
             <dl class="stats">
               <div><dt>{{ t('eaten') }}</dt><dd class="num">{{ n(eaten) }}</dd></div>
               <div><dt>{{ t('goal') }}</dt><dd class="num">{{ n(goal) }}</dd></div>
-              <p v-if="estimatePct" class="estpct">{{ t('estimateShare', { n: estimatePct }) }}</p>
+              <p v-if="estimatePct || gramsGuessPct" class="estpct">{{ estimatePct && gramsGuessPct ? t('guessShareBoth', { n: estimatePct, g: gramsGuessPct }) : estimatePct ? t('estimateShare', { n: estimatePct }) : t('gramsGuessShare', { g: gramsGuessPct }) }}</p>
             </dl>
           </div>
           <div class="macros">
