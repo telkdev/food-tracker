@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid,
+  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core'
 import type { Site } from '../../shared/measurements'
 
@@ -314,6 +314,22 @@ export const recipes = pgTable('recipes', {
   check('recipes_cooked_grams', sql`${t.cookedGrams} between 20 and 30000`),
 ])
 export type Recipe = typeof recipes.$inferSelect
+/** Named portions of a product: "1 яйцо" = 55 g, "моя горсть" = 30 g. Shown as quick buttons when logging it. */
+export const productPortions = pgTable('product_portions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userId(),
+  productId: uuid('product_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  grams: numeric('grams', { precision: 7, scale: 1, mode: 'number' }).notNull(),
+  ...timestamps,
+}, t => [
+  // one name per product, any case ("1 яйцо" = "1 Яйцо")
+  uniqueIndex('product_portions_product_name_unique').on(t.productId, sql`lower(${t.name})`),
+  index('product_portions_user_idx').on(t.userId),
+  check('product_portions_grams', sql`${t.grams} between 1 and 5000`),
+  check('product_portions_name', sql`char_length(${t.name}) between 1 and 40`),
+])
+export type ProductPortion = typeof productPortions.$inferSelect
 
 export type Product = typeof products.$inferSelect
 export type Entry = typeof entries.$inferSelect

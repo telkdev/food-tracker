@@ -171,6 +171,7 @@ export function buildMcpServer(uid: string) {
       frequent: c.frequent.map(f => [f.id, f.name, f.last_g, Math.round(f.kcal100), f.times]),
       frequent_format: '[product_id, name, last grams, kcal per 100 g, times logged]',
       ...(c.recipes.length ? { recipes: c.recipes.map(r => [r.id, r.product_id, r.name, r.cooked_grams, Math.round(r.per100.kcal)]), recipes_format: '[recipe_id, product_id for log_food, name, last cooked grams, kcal per 100 g]' } : {}),
+      ...(c.portions.length ? { portions: c.portions.map(p => [p.product_id, p.product, p.name, p.grams]), portions_format: '[product_id, product name, portion name, grams in one]' } : {}),
       today: dayTotals(c.day),
       ...(target === uid ? { weight: await weightContext(uid) } : {}),
       logging: 'When he says he ate something or asks to record it, call log_food / log_meal now. Do not write food into notes, drafts or artifacts: only entries returned by those calls are in his diary.',
@@ -248,6 +249,23 @@ export function buildMcpServer(uid: string) {
       })).optional(),
     },
   }, tool('save_recipe', async args => saveRecipe(uid, parseOr400(saveRecipeSchema, args))))
+  server.registerTool('set_portion', {
+    title: 'Remember a named portion',
+    description: [
+      'Save a named portion of one of his products: "1 яйцо" = 55 g, "моя горсть" орехов = 30 g, "кружка" молока = 300 g. grams null deletes it.',
+      'Use it when he weighs a piece-food once or names his own measure. Portions are in get_context.portions and appear as quick buttons in the app;',
+      'when he says "2 eggs" or "a handful", log grams = portion × count with log_food (product_id) without asking.',
+      'For a habit that is not tied to one product ("I always weigh rice cooked"), use set_preference instead.',
+    ].join(' '),
+    inputSchema: {
+      product_id: z.string().describe('his product (get_context.frequent or search_products)'),
+      name: z.string().describe('short, in his words and language, e.g. "1 яйцо", "горсть"'),
+      grams: z.number().nullable().describe('grams in one portion; null deletes the portion'),
+    },
+  }, tool('set_portion', async (args: { product_id: string, name: string, grams: number | null }) => {
+    if (args.grams === null) return { deleted: await deletePortionByName(uid, parseOr400(z.uuid(), args.product_id), args.name.trim()) }
+    return { saved: await setPortion(uid, parseOr400(portionSchema, args)) }
+  }))
 
   server.registerTool('delete_meal', {
     title: 'Delete a usual meal',

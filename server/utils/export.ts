@@ -9,7 +9,7 @@ export async function exportUserData(uid: string) {
   const db = useDb()
   const s = schema
   const strip = <T extends { userId?: unknown }>(rows: T[]) => rows.map(({ userId: _, ...r }) => r)
-  const [entries, products, savedMeals, preferences, water, weights, measurements, recipes, settings, hairRoutines, hairLogs, hairPhotos] = await Promise.all([
+  const [entries, products, savedMeals, preferences, water, weights, measurements, recipes, portions, settings, hairRoutines, hairLogs, hairPhotos] = await Promise.all([
     db.select().from(s.entries).where(eq(s.entries.userId, uid)).orderBy(asc(s.entries.date), asc(s.entries.loggedAt)),
     db.select().from(s.products).where(eq(s.products.userId, uid)).orderBy(asc(s.products.name)),
     db.select().from(s.savedMeals).where(eq(s.savedMeals.userId, uid)),
@@ -18,6 +18,7 @@ export async function exportUserData(uid: string) {
     db.select().from(s.weights).where(eq(s.weights.userId, uid)).orderBy(asc(s.weights.date)),
     db.select().from(s.bodyMeasurements).where(eq(s.bodyMeasurements.userId, uid)).orderBy(asc(s.bodyMeasurements.date), asc(s.bodyMeasurements.site)),
     db.select().from(s.recipes).where(eq(s.recipes.userId, uid)),
+    db.select().from(s.productPortions).where(eq(s.productPortions.userId, uid)),
     db.select().from(s.settings).where(eq(s.settings.userId, uid)),
     db.select().from(s.hairRoutines).where(eq(s.hairRoutines.userId, uid)),
     db.select().from(s.hairLogs).where(eq(s.hairLogs.userId, uid)),
@@ -29,7 +30,7 @@ export async function exportUserData(uid: string) {
     counts: { entries: entries.length, products: products.length, saved_meals: savedMeals.length, water: water.length, weights: weights.length, measurements: measurements.length },
     settings: strip(settings)[0] ?? null,
     entries: strip(entries), products: strip(products), saved_meals: strip(savedMeals), preferences: strip(preferences),
-    water: strip(water), weights: strip(weights), measurements: strip(measurements), recipes: strip(recipes),
+    water: strip(water), weights: strip(weights), measurements: strip(measurements), recipes: strip(recipes), portions: strip(portions),
     hair: { routines: strip(hairRoutines), logs: strip(hairLogs), photos: hairPhotos },
   }
 }
