@@ -4,7 +4,7 @@ import { errMsg } from '~/utils/format'
 import { foodCategory } from '~~/shared/foodCategory'
 
 const props = defineProps<{ entry: Entry | null, meal: Meal | null }>()
-const emit = defineEmits<{ close: [], saved: [Entry], delete: [Entry] }>()
+const emit = defineEmits<{ close: [], saved: [Entry, { grams: number, meal: Meal, note: string | null }], delete: [Entry] }>()
 const { t, n } = useT()
 
 const grams = ref(0)
@@ -40,8 +40,9 @@ async function save() {
     if (meal.value !== (props.meal ?? e.meal)) body.meal = meal.value
     if (note.value !== (e.note ?? '')) body.note = note.value.trim() || null
     if (category.value !== savedCategory.value) body.category = category.value
+    const before = { grams: e.grams, meal: (props.meal ?? e.meal) as Meal, note: e.note ?? null }
     const updated = await $fetch<Entry>(`/api/entries/${e.id}`, { method: 'PATCH', body })
-    emit('saved', updated)
+    emit('saved', updated, before)
   }
   catch (err) { error.value = errMsg(err, t('somethingWrong')) }
   finally { busy.value = false }

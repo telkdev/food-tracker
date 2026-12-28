@@ -90,7 +90,7 @@ export async function deleteSavedMeal(uid: string, id: string) {
   return { deleted: { id: row.id, name: row.name } }
 }
 
-/** Log every item of a saved meal; scale multiplies all grams (e.g. 1.5 for a bigger portion). */
+/** Log every item of a saved meal; scale multiplies all grams (e.g. 1.5 for a bigger portion), changes sets single items. */
 /** `by`: a connected user logging into uid's diary; their own usual meals can be used too. */
 export async function logSavedMeal(uid: string, input: LogMealInput, by?: string | null) {
   const other = by && by !== uid ? by : null
@@ -104,12 +104,16 @@ export async function logSavedMeal(uid: string, input: LogMealInput, by?: string
   const alive = new Set(ids.length
     ? (await useDb().select({ id: schema.products.id }).from(schema.products).where(and(inArray(schema.products.userId, other ? [uid, other] : [uid]), inArray(schema.products.id, ids)))).map(r => r.id)
     : [])
-  const items = m.items.map(i => {
-    const grams = r1(i.grams * scale)
-    return i.product_id && alive.has(i.product_id)
-      ? { name: i.name, grams, product_id: i.product_id }
-      : { name: i.name, grams, per100: i.per100, source: i.source }
+  const grams = applyMealChanges(m.items.map(i => ({ name: i.name, grams: r1(i.grams * scale) })), input.changes)
+  const items: LogFoodInput['items'] = []
+  m.items.forEach((i, k) => {
+    const g = grams[k]!
+    if (g <= 0) return
+    items.push(i.product_id && alive.has(i.product_id)
+      ? { name: i.name, grams: g, product_id: i.product_id }
+      : { name: i.name, grams: g, per100: i.per100, source: i.source })
   })
+  if (!items.length) throw createError({ statusCode: 400, statusMessage: 'Every item of the meal was left out: nothing to log' })
   return logFood(uid, { date: input.date, meal: input.meal ?? m.defaultMeal ?? undefined, items }, other)
 }
 

@@ -257,10 +257,25 @@ const planRow = computed(() => {
   return { head, sub }
 })
 
-async function onSaved() {
+async function onSaved(updated: Entry, before: { grams: number, meal: Meal, note: string | null }) {
   closeEdit()
   await load(current.value, { quiet: true })
-  toast.show(t('saved'))
+  toast.show(t('saved'), {
+    action: {
+      label: t('undo'),
+      run: async () => {
+        // only roll back while the entry still is what this edit made (Claude or another tab may have changed it since)
+        const now = day.value && Object.values(day.value.meals).flatMap(m => m.entries).find(x => x.id === updated.id)
+        if (!now || now.grams !== updated.grams || now.meal !== updated.meal || (now.note ?? null) !== (updated.note ?? null)) {
+          toast.show(t('undoStale'))
+          return
+        }
+        await $fetch(`/api/entries/${updated.id}`, { method: 'PATCH', body: before })
+        await load(current.value, { quiet: true })
+        toast.show(t('restored'))
+      },
+    },
+  })
 }
 
 async function onDelete(e: Entry) {

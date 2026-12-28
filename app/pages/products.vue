@@ -19,11 +19,26 @@ const anyOff = computed(() => list.value.some(p => p.source === 'off'))
 const editing = ref<Product | 'new' | null>(null)
 
 function onSaved(p: Product, created: boolean) {
+  const old = !created && editing.value && editing.value !== 'new' ? { ...editing.value } : null
   editing.value = null
   const all = data.value?.results ?? []
   const rest = all.filter(x => x.id !== p.id)
   data.value = { results: [...rest, p].sort((a, b) => a.name.localeCompare(b.name)) }
-  toast.show(created ? t('saved') : t('saved'))
+  if (!old) return toast.show(t('saved'))
+  toast.show(t('saved'), {
+    action: {
+      label: t('undo'),
+      run: async () => {
+        const back = await $fetch<Product>(`/api/products/${old.id}`, {
+          method: 'PATCH',
+          body: { name: old.name, brand: old.brand || undefined, barcode: old.barcode || undefined, per100: old.per100, source: old.source },
+        })
+        const list = (data.value?.results ?? []).filter(x => x.id !== back.id)
+        data.value = { results: [...list, back].sort((a, b) => a.name.localeCompare(b.name)) }
+        toast.show(t('restored'))
+      },
+    },
+  })
 }
 
 /** From the New product sheet: the name or barcode matched a product already in My products. */

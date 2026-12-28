@@ -41,3 +41,20 @@ describe('rating score', () => {
     expect(r.map(u => [u.id, u.rank])).toEqual([['c', 1], ['d', 2], ['a', 2], ['b', null]])
   })
 })
+
+describe('fat/carbs balance on 3 days', () => {
+  const add = (d: string, k: number) => new Date(Date.parse(`${d}T12:00:00Z`) + k * 86400_000).toISOString().slice(0, 10)
+  it('a fatty day evened out by the next one keeps full balance', async () => {
+    const { avg3Days, balanceScore } = await import('../server/utils/rating')
+    const m = new Map([['2026-12-26', { f: 110, c: 150, entries: 3 }], ['2026-12-27', { f: 30, c: 250, entries: 3 }]])
+    const a = avg3Days(m, '2026-12-27', add)
+    expect(a).toEqual({ f: 70, c: 200 })
+    expect(balanceScore(a, 70, 200)).toBe(100)
+    expect(balanceScore(avg3Days(m, '2026-12-26', add), 70, 200)).toBeLessThan(50)
+    expect(balanceScore(a, null, 200)).toBeNull()
+  })
+  it('weights switch to 50/30/20 with a balance', () => {
+    expect(dayScore({ kcal: 2000, p: 150, entries: 3 }, 2000, 150, 0)).toBe(80)
+    expect(dayScore({ kcal: 2000, p: 150, entries: 3 }, 2000, 150, null)).toBe(100)
+  })
+})

@@ -1,6 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
+import type { DigestPeriod } from '../utils/digest'
+import { CARD_HTML, CARD_META, CARD_MIME, CARD_URI, cardData } from './card'
 
 const foodCat = z.enum(['healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed'])
 
@@ -32,21 +34,34 @@ const slimDay = (d: Day) => ({
   ...(d.water.logs.length ? { water_logs: d.water.logs.map(w => [w.id, w.ml]) } : {}),
 })
 
+/** Key a tool body sets to attach the in-chat card's data. */
+const CARD = Symbol('card')
+/** MCP Apps: tools that show the day card after logging. */
+const cardUi = { _meta: { ui: { resourceUri: CARD_URI } } }
+
 /** Run a tool body, log its size for the usage page, and turn errors into a tool error Claude can read and fix. */
 const makeTool = (uid: string) => function tool<A>(name: string, fn: (args: A) => Promise<unknown>) {
   return async (args: A) => {
     const t0 = Date.now()
     let text: string
     let ok = true
+    let card: unknown
     try {
-      text = JSON.stringify(await fn(args))
+      const out = await fn(args) as any
+      // in-chat card payload rides in _meta (the host passes it to the card, the model never sees it)
+      if (out && typeof out === 'object' && CARD in out) {
+        card = out[CARD]
+        delete out[CARD]
+      }
+      text = JSON.stringify(out)
     } catch (e: any) {
       ok = false
       const detail = e?.data ? ` ${JSON.stringify(e.data)}` : ''
       text = `${e?.statusMessage || e?.message || 'Error'}${detail}`
     }
     logMcpCall(uid, name, args, text, ok, Date.now() - t0)
-    return ok ? { content: [{ type: 'text' as const, text }] } : { isError: true, content: [{ type: 'text' as const, text }] }
+    if (!ok) return { isError: true, content: [{ type: 'text' as const, text }] }
+    return { content: [{ type: 'text' as const, text }], ...(card ? { _meta: { [CARD_META]: card } } : {}) }
   }
 }
 
@@ -87,7 +102,12 @@ export function buildMcpServer(uid: string) {
     ].join(' ') },
   )
 
+  // MCP Apps card UI (see ./card.ts); hosts that support it render it after log_food / log_meal
+  server.registerResource('day-card', CARD_URI, { title: 'Day card', description: 'Day totals after logging food', mimeType: CARD_MIME },
+    async uri => ({ contents: [{ uri: uri.href, mimeType: CARD_MIME, text: CARD_HTML, _meta: { ui: { prefersBorder: false } } }] }))
+
   server.registerTool('log_food', {
+    ...cardUi,
     title: 'Log food',
     description: [
       'Save food to the user\'s diary in the app. Call this whenever he says he ate or drank something or asks to log/record it (\"запиши\", \"я съел\", \"I had\"); this is the only way to record food, never a note, draft or artifact.',
@@ -125,6 +145,7 @@ export function buildMcpServer(uid: string) {
       ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day),
       ...(r.needs_choice ? { needs_choice: r.needs_choice.map(n => ({ name: n.name, g: n.grams, hint: n.hint, candidates: n.candidates.map(c => ({ from: c.from, name: c.name, ...(c.brand ? { brand: c.brand } : {}), ...(c.product_id ? { product_id: c.product_id } : { per100: c.per100, source: c.source }), kcal100: c.per100.kcal })) })) } : {}),
       ...(r.warnings ? { warnings: r.warnings } : {}),
+      ...(r.created.length ? { [CARD]: cardData(r.day, r.created, target === uid ? undefined : await userDisplayName(target)) } : {}),
     }
   }))
 
@@ -165,13 +186,23 @@ export function buildMcpServer(uid: string) {
   }))
 
   server.registerTool('log_meal', {
+    ...cardUi,
     title: 'Log a usual meal',
-    description: 'Save a usual meal to the user\'s diary in the app, all items in one call (id from get_context; for another person, their meal ids from get_context with for_user, or his own). Use it when he says he ate one of his usual meals or asks to log it; never write it into a note or draft instead. scale multiplies every item\'s grams (e.g. 1.5). To change one item, log the meal and then fix that entry with update_entry, or log extra items with log_food.',
-    inputSchema: { for_user: forUser, meal_id: z.string(), date: date.optional(), meal: meal.optional(), scale: z.number().optional() },
+    description: 'Save a usual meal to the user\'s diary in the app, all items in one call (id from get_context; for another person, their meal ids from get_context with for_user, or his own). Use it when he says he ate one of his usual meals or asks to log it; never write it into a note or draft instead. scale multiplies every item\'s grams (e.g. 1.5). To change single items this time (\"как обычно, но без хлеба\", \"риса 100 г\") pass changes; extra items go to log_food in the same turn.',
+    inputSchema: {
+      for_user: forUser, meal_id: z.string(), date: date.optional(), meal: meal.optional(), scale: z.number().optional(),
+      changes: z.array(z.object({
+        item: z.string().describe('item name as in get_context meals (a unique part of it is enough)'),
+        grams: z.number().describe('grams eaten this time; 0 = left out'),
+      })).optional().describe('"как обычно, но без хлеба / риса 100 г": per-item grams instead of the usual (after scale)'),
+    },
   }, tool('log_meal', async (args: { for_user?: string }) => {
     const { target } = await resolveTarget(uid, args.for_user, 'log')
     const r = await logSavedMeal(target, parseOr400(logMealSchema, without(args)), uid)
-    return { ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day) }
+    return {
+      ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day),
+      [CARD]: cardData(r.day, r.created, target === uid ? undefined : await userDisplayName(target)),
+    }
   }))
 
   server.registerTool('save_meal', {
@@ -230,6 +261,24 @@ export function buildMcpServer(uid: string) {
     return {
       results: r.results.map(x => ({ from: x.origin === 'my_products' ? ('shared' in x && x.shared ? 'yours' : 'mine') : 'off', ...(x.id ? { id: x.id } : {}), name: x.name, ...(x.brand ? { brand: x.brand } : {}), ...(x.barcode ? { barcode: x.barcode } : {}), per100: x.per100 })),
       ...(r.off_error ? { off_error: r.off_error } : {}),
+    }
+  }))
+
+  server.registerTool('search_history', {
+    title: 'Search past meals',
+    description: 'Search his past diary entries (not products) by words in the name, grouped into recurring foods: times, first and last date, usual grams (median), usual meal, values per 100 g of the latest entry, product_id when it has one. Use for "когда я последний раз ел …", "сколько я обычно ем …", or to log again a food eaten before that is not in his products (log it with its product_id, or with its per100 and source). Polish product names: try the Polish wording too.',
+    inputSchema: {
+      for_user: forUser,
+      query: z.string().describe('words from the food name'),
+      days: z.number().int().optional().describe('how far back, default 180, max 730'),
+    },
+    annotations: { readOnlyHint: true },
+  }, tool('search_history', async (args: { for_user?: string, query: string, days?: number }) => {
+    const { target } = await resolveTarget(uid, args.for_user, 'read')
+    const r = await searchHistory(target, args.query, args.days)
+    return {
+      ...(await forOf(target)), since: r.since,
+      results: r.results.map(x => ({ ...(x.product_id ? { product_id: x.product_id } : {}), name: x.name, times: x.times, first: x.first, last: x.last, usual_g: x.usual_g, meal: x.meal, per100: { kcal: x.kcal100, p: x.p100, f: x.f100, c: x.c100 }, source: x.source })),
     }
   }))
 
@@ -409,6 +458,39 @@ export function buildMcpServer(uid: string) {
       water_goal_ml: z.number().int().nullable().optional(),
     },
   }, tool('set_goals', async args => setGoals(uid, parseOr400(goalsSchema, args))))
+
+  server.registerTool('get_digest', {
+    title: 'How did the period go',
+    description: [
+      'Short digest for chat: yesterday, today so far, the last 7 days ("week") or the last 30 days ("month").',
+      'Returns averages over complete days vs goals, days within ±10% kcal and with protein ≥ 90%, water, weight change, best and worst day [date, kcal],',
+      'vs_prev (change of avg kcal, protein and logged days against the same-length period before) and up to 3 highlights as codes',
+      '(gaps = days with nothing logged, all_on_target, kcal_over / kcal_under with avg kcal vs goal, protein_short with avg % of goal, fastfood days, weight change_kg, water_low, streak).',
+      'Use it for "как прошла неделя / вчера / месяц"; answer in 2–4 sentences from it, in his language, without listing every number. For a coach-style report or a PDF use get_report.',
+    ].join(' '),
+    inputSchema: { period: z.enum(['yesterday', 'today', 'week', 'month']).describe('week = last 7 days including today, month = last 30 days') },
+    annotations: { readOnlyHint: true },
+  }, tool('get_digest', async ({ period }: { period: DigestPeriod }) => {
+    const s = await getSettings(uid)
+    const r = digestRange(period, localDate(s.timezone))
+    const [cur, prev, streak] = await Promise.all([
+      getReport(uid, r.from, r.to),
+      getReport(uid, r.prevFrom, r.prevTo).catch(() => null),
+      getStreak(uid, s),
+    ])
+    return buildDigest(period, cur.report, prev?.report ?? null, streak.days)
+  }))
+
+  server.registerTool('get_wrapped', {
+    title: 'Year recap',
+    description: 'Fun year recap ("итоги года", "Wrapped") of his diary: logged days, longest streak, top foods with how many times and kg, protein hero, biggest day, days on target, meal and food-category shares, water litres, weight change. Tell it like a short, warm story in his language, 5–8 lines; the app shows it at /wrapped.',
+    inputSchema: { year: z.number().int().optional().describe('defaults to the current year') },
+    annotations: { readOnlyHint: true },
+  }, tool('get_wrapped', async ({ year }: { year?: number }) => {
+    const w = await getWrapped(uid, year ?? new Date().getFullYear())
+    const origin = (useRuntimeConfig().siteUrl || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '')
+    return { ...w, ...(origin ? { url: `${origin}/wrapped?year=${w.year}` } : {}) }
+  }))
 
   server.registerTool('get_report', {
     title: 'Coach report for a period',
