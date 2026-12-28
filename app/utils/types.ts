@@ -6,8 +6,9 @@ export type ProductSource = 'label' | 'off' | 'generic' | 'estimate'
 /** fiber / sugar (total sugars) / salt are optional: left out when unknown */
 export interface Per100 { kcal: number, p: number, f: number, c: number, fiber?: number, sugar?: number, salt?: number }
 export type ExtraKey = 'fiber' | 'sugar' | 'salt'
-export type FoodCategory = 'healthy' | 'regular' | 'fastfood' | 'sweet' | 'processed'
-export const FOOD_CATEGORIES: FoodCategory[] = ['healthy', 'regular', 'fastfood', 'sweet', 'processed']
+export type FoodCategory = 'healthy' | 'regular' | 'fastfood' | 'junk' | 'sweet' | 'processed'
+export const FOOD_CATEGORIES: FoodCategory[] = ['healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed']
+export const CATEGORY_KEY = { healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', junk: 'catJunk', sweet: 'catSweet', processed: 'catProcessed' } as const
 /** grams eaten and the share of the day's kcal they are known for (0–1) */
 export type Extras = Record<ExtraKey, { g: number, coverage: number }>
 export interface Totals { kcal: number, p: number, f: number, c: number }
@@ -31,8 +32,9 @@ export interface Entry {
   salt?: number
   /** which of fiber / sugar / salt are estimated by food type, not real values */
   extras_est?: ExtraKey[]
-  /** healthy, regular, fast food, sweet or processed (guessed from name and values on the server) */
+  /** healthy, regular, fast food, junk, sweet or processed: set by hand (category_manual) or guessed on the server */
   category?: FoodCategory
+  category_manual?: boolean
   source: EntrySource
   note: string | null
   product_id: string | null
@@ -79,6 +81,8 @@ export interface Product {
   per100: Per100
   source: ProductSource
   note?: string | null
+  category?: FoodCategory
+  category_manual?: boolean
 }
 
 export interface SearchResult {

@@ -4,6 +4,8 @@ export const isoDate = z.string().refine(isIsoDate, 'expected a date as YYYY-MM-
 export const mealSchema = z.enum(['breakfast', 'lunch', 'dinner', 'snack'])
 export const entrySourceSchema = z.enum(['label', 'off', 'generic', 'estimate', 'lifesum'])
 export const productSourceSchema = z.enum(['label', 'off', 'generic', 'estimate'])
+/** null = back to the category guessed from the name */
+export const categorySchema = z.enum(['healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed'])
 
 export const per100Schema = z.object({
   kcal: z.number().min(0).max(950).describe('kcal per 100 g'),
@@ -26,6 +28,7 @@ export const logItemSchema = z.object({
   per100: per100Schema.optional(),
   source: entrySourceSchema.optional(),
   note: z.string().max(500).optional(),
+  category: categorySchema.optional(),
 })
 
 export const logFoodSchema = z.object({
@@ -40,6 +43,8 @@ export const updateEntrySchema = z.object({
   date: isoDate.optional(),
   note: z.string().max(500).nullable().optional(),
   name: z.string().trim().min(1).max(200).optional(),
+  /** set by hand; null = guessed again. Also applies to the entry's product and its other entries (or same-name entries). */
+  category: categorySchema.nullable().optional(),
 })
 
 export const upsertProductSchema = z.object({
@@ -49,6 +54,8 @@ export const upsertProductSchema = z.object({
   per100: per100Schema,
   source: productSourceSchema,
   note: z.string().max(500).optional(),
+  /** set by hand; null = guessed from the name; omitted = unchanged */
+  category: categorySchema.nullable().optional(),
 })
 
 export const goalsSchema = z.object({
