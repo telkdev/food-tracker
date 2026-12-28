@@ -148,6 +148,13 @@ async function save() {
   finally { busy.value = false }
 }
 const sources: ProductSource[] = ['label', 'off', 'generic', 'estimate']
+
+/** New batch of a home recipe: the server already saved the product; no undo (the recipe's cooked weight changed too). */
+function onRebatched(r: { product_id: string, name: string, per100: Per100, source: ProductSource }) {
+  const p = props.product
+  if (!p || p === 'new') return
+  emit('saved', { ...p, name: r.name, per100: r.per100, source: r.source }, true)
+}
 </script>
 
 <template>
@@ -159,6 +166,7 @@ const sources: ProductSource[] = ['label', 'off', 'generic', 'estimate']
       </div>
     </template>
     <form class="form" novalidate @submit.prevent="save">
+      <RecipeBlock v-if="product && product !== 'new' && product.recipe_id" :recipe-id="product.recipe_id" @rebatched="onRebatched" />
       <div class="field namefield">
         <label for="pname">{{ t('name') }}</label>
         <input

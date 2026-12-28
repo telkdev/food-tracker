@@ -19,6 +19,8 @@ const anyOff = computed(() => list.value.some(p => p.source === 'off'))
 const editing = ref<Product | 'new' | null>(null)
 
 function onSaved(p: Product, created: boolean) {
+  // PATCH answers without recipe_id: keep the recipe tag
+  if (editing.value && editing.value !== 'new' && editing.value.id === p.id) p = { ...p, recipe_id: p.recipe_id ?? editing.value.recipe_id ?? null }
   const old = !created && editing.value && editing.value !== 'new' ? { ...editing.value } : null
   editing.value = null
   const all = data.value?.results ?? []
@@ -103,7 +105,7 @@ useHead({ title: () => `${t('productsTitle')} · ${t('appName')}` })
           <li v-for="p in list" :key="p.id">
             <button type="button" class="row" @click="editing = p">
               <span class="main">
-                <span class="name">{{ p.name }}<span v-if="p.brand" class="brand"> · {{ p.brand }}</span></span>
+                <span class="name">{{ p.name }}<span v-if="p.brand" class="brand"> · {{ p.brand }}</span><span v-if="p.recipe_id" class="rtag">{{ t('recipeTag') }}</span></span>
                 <span class="macros num">
                   <span><i class="dot p" />{{ t('proteinShort') }} {{ n(p.per100.p, 1) }}</span>
                   <span><i class="dot f" />{{ t('fatShort') }} {{ n(p.per100.f, 1) }}</span>
@@ -151,4 +153,5 @@ useHead({ title: () => `${t('productsTitle')} · ${t('appName')}` })
 .kcal { flex: none; display: grid; justify-items: end; font-weight: var(--fw-medium); font-size: var(--fs-md); line-height: 1.1; }
 .kcal small { font-size: var(--fs-2xs); color: var(--ink-3); font-weight: var(--fw-regular); }
 .foot { text-align: center; }
+.rtag { margin-left: 6px; font-size: var(--fs-2xs); padding: 1px 6px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-soft-ink); vertical-align: .15em; }
 </style>

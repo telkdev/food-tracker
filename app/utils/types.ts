@@ -79,6 +79,8 @@ export interface Product {
   per100: Per100
   source: ProductSource
   note?: string | null
+  /** set when the product is a home recipe (Products list only) */
+  recipe_id?: string | null
 }
 
 export interface SearchResult {
