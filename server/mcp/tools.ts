@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
+import { CARD_HTML, CARD_META, CARD_MIME, CARD_URI, cardData } from './card'
 
 // Compact output: no indentation, rounded numbers, empty fields dropped. Every char here lands in Claude's context.
 const r1 = (n: number | null | undefined) => n == null ? n : Math.round(n * 10) / 10
@@ -30,21 +31,34 @@ const slimDay = (d: Day) => ({
   ...(d.water.logs.length ? { water_logs: d.water.logs.map(w => [w.id, w.ml]) } : {}),
 })
 
+/** Key a tool body sets to attach the in-chat card's data. */
+const CARD = Symbol('card')
+/** MCP Apps: tools that show the day card after logging. */
+const cardUi = { _meta: { ui: { resourceUri: CARD_URI } } }
+
 /** Run a tool body, log its size for the usage page, and turn errors into a tool error Claude can read and fix. */
 const makeTool = (uid: string) => function tool<A>(name: string, fn: (args: A) => Promise<unknown>) {
   return async (args: A) => {
     const t0 = Date.now()
     let text: string
     let ok = true
+    let card: unknown
     try {
-      text = JSON.stringify(await fn(args))
+      const out = await fn(args) as any
+      // in-chat card payload rides in _meta (the host passes it to the card, the model never sees it)
+      if (out && typeof out === 'object' && CARD in out) {
+        card = out[CARD]
+        delete out[CARD]
+      }
+      text = JSON.stringify(out)
     } catch (e: any) {
       ok = false
       const detail = e?.data ? ` ${JSON.stringify(e.data)}` : ''
       text = `${e?.statusMessage || e?.message || 'Error'}${detail}`
     }
     logMcpCall(uid, name, args, text, ok, Date.now() - t0)
-    return ok ? { content: [{ type: 'text' as const, text }] } : { isError: true, content: [{ type: 'text' as const, text }] }
+    if (!ok) return { isError: true, content: [{ type: 'text' as const, text }] }
+    return { content: [{ type: 'text' as const, text }], ...(card ? { _meta: { [CARD_META]: card } } : {}) }
   }
 }
 
@@ -85,7 +99,12 @@ export function buildMcpServer(uid: string) {
     ].join(' ') },
   )
 
+  // MCP Apps card UI (see ./card.ts); hosts that support it render it after log_food / log_meal
+  server.registerResource('day-card', CARD_URI, { title: 'Day card', description: 'Day totals after logging food', mimeType: CARD_MIME },
+    async uri => ({ contents: [{ uri: uri.href, mimeType: CARD_MIME, text: CARD_HTML, _meta: { ui: { prefersBorder: false } } }] }))
+
   server.registerTool('log_food', {
+    ...cardUi,
     title: 'Log food',
     description: [
       'Save food to the user\'s diary in the app. Call this whenever he says he ate or drank something or asks to log/record it (\"запиши\", \"я съел\", \"I had\"); this is the only way to record food, never a note, draft or artifact.',
@@ -122,6 +141,7 @@ export function buildMcpServer(uid: string) {
       ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day),
       ...(r.needs_choice ? { needs_choice: r.needs_choice.map(n => ({ name: n.name, g: n.grams, hint: n.hint, candidates: n.candidates.map(c => ({ from: c.from, name: c.name, ...(c.brand ? { brand: c.brand } : {}), ...(c.product_id ? { product_id: c.product_id } : { per100: c.per100, source: c.source }), kcal100: c.per100.kcal })) })) } : {}),
       ...(r.warnings ? { warnings: r.warnings } : {}),
+      ...(r.created.length ? { [CARD]: cardData(r.day, r.created, target === uid ? undefined : await userDisplayName(target)) } : {}),
     }
   }))
 
@@ -162,13 +182,17 @@ export function buildMcpServer(uid: string) {
   }))
 
   server.registerTool('log_meal', {
+    ...cardUi,
     title: 'Log a usual meal',
     description: 'Save a usual meal to the user\'s diary in the app, all items in one call (id from get_context; for another person, their meal ids from get_context with for_user, or his own). Use it when he says he ate one of his usual meals or asks to log it; never write it into a note or draft instead. scale multiplies every item\'s grams (e.g. 1.5). To change one item, log the meal and then fix that entry with update_entry, or log extra items with log_food.',
     inputSchema: { for_user: forUser, meal_id: z.string(), date: date.optional(), meal: meal.optional(), scale: z.number().optional() },
   }, tool('log_meal', async (args: { for_user?: string }) => {
     const { target } = await resolveTarget(uid, args.for_user, 'log')
     const r = await logSavedMeal(target, parseOr400(logMealSchema, without(args)), uid)
-    return { ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day) }
+    return {
+      ...(await forOf(target)), created: r.created.map(slimEntry), day: dayTotals(r.day),
+      [CARD]: cardData(r.day, r.created, target === uid ? undefined : await userDisplayName(target)),
+    }
   }))
 
   server.registerTool('save_meal', {
