@@ -6,6 +6,8 @@
  *   or at 140% (way over). Fewer calories is not "better": the goal is the target, whether it is a cut or a bulk.
  * - 40% protein: share of the protein goal reached, capped at 100%. Without a protein goal the target is
  *   25% of the kcal goal (kcal × 0.25 / 4 g).
+ * - When both fat and carbs goals are set: 50% calories, 30% protein, 20% fat/carbs balance, judged on the
+ *   average of the last 3 logged days (Chomp's idea), so a fatty day evened out the next one costs nothing.
  * A day without entries has no score. A week is the sum of the last 7 full days divided by 7, so a day
  * not logged counts as 0: logging every day is part of keeping to a goal.
  */
@@ -36,9 +38,30 @@ export function proteinGoalOf(pGoal: number | null | undefined, kcalGoal: number
   return { g: Math.round(kcalGoal * 0.25 / 4), auto: true }
 }
 
-/** Day score, or null when nothing was logged. */
-export function dayScore(day: { kcal: number, p: number, entries: number } | undefined, kcalGoal: number, pGoal: number): number | null {
+/** 0–100 for one macro vs its goal: full within ±15%, falling to 0 at ±60%. */
+export function macroScore(v: number, goal: number): number {
+  if (goal <= 0) return 100
+  const d = Math.abs(v / goal - 1)
+  return d <= 0.15 ? 100 : Math.round(100 * clamp01(1 - (d - 0.15) / 0.45))
+}
+
+/** Fat and carbs balance (0–100) on a 3-day average; null when either goal is missing or nothing to average. */
+export function balanceScore(avg3: { f: number, c: number } | null, fGoal: number | null | undefined, cGoal: number | null | undefined): number | null {
+  if (!avg3 || !fGoal || !cGoal) return null
+  return Math.round((macroScore(avg3.f, fGoal) + macroScore(avg3.c, cGoal)) / 2)
+}
+
+/** Average fat and carbs of `date` and the 2 days before it, over the days that have entries. */
+export function avg3Days(byDate: Map<string, { f: number, c: number, entries: number }>, date: string, addDays: (d: string, k: number) => string) {
+  const days = [0, 1, 2].map(k => byDate.get(addDays(date, -k))).filter(d => d && d.entries > 0) as { f: number, c: number }[]
+  if (!days.length || !byDate.get(date)?.entries) return null
+  return { f: days.reduce((a, d) => a + d.f, 0) / days.length, c: days.reduce((a, d) => a + d.c, 0) / days.length }
+}
+
+/** Day score, or null when nothing was logged. `balance` (fat/carbs, 0–100) switches to 50/30/20 weights. */
+export function dayScore(day: { kcal: number, p: number, entries: number } | undefined, kcalGoal: number, pGoal: number, balance: number | null = null): number | null {
   if (!day || day.entries <= 0) return null
+  if (balance != null) return Math.round(0.5 * kcalScore(day.kcal, kcalGoal) + 0.3 * proteinScore(day.p, pGoal) + 0.2 * balance)
   return Math.round(KCAL_WEIGHT * kcalScore(day.kcal, kcalGoal) + PROTEIN_WEIGHT * proteinScore(day.p, pGoal))
 }
 
