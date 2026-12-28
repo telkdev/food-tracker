@@ -219,6 +219,7 @@ const sources: ProductSource[] = ['label', 'off', 'generic', 'estimate']
           <button v-for="s in sources" :key="s" type="button" :aria-pressed="f.source === s" @click="f.source = s">{{ t(`srcPick_${s}`) }}</button>
         </div>
       </div>
+      <PortionChips v-if="product && product !== 'new'" :product-id="product.id" manage />
       <p v-if="f.source === 'off'" class="attribution">{{ t('offAttribution') }}</p>
       <p v-if="error" class="ferr">{{ error }}</p>
       <button type="submit" class="sr-only" tabindex="-1">{{ t('save') }}</button>

@@ -378,6 +378,7 @@ const kcalPreview = computed(() => picked.value ? Math.round(picked.value.per100
         <span v-if="picked.lastGrams" class="muted">· {{ t('lastTime', { g: n(picked.lastGrams) }) }}</span>
       </div>
       <GramsInput ref="gramsInput" v-model="grams" :chips="chips" @submit="add()" />
+      <PortionChips v-if="picked.product_id" v-model:grams="grams" :product-id="picked.product_id" />
       <NutritionPreview :per100="picked.per100" :grams="grams" :source="picked.source" />
       <fieldset class="extras">
         <legend class="label">{{ t('extrasTitle') }}</legend>
