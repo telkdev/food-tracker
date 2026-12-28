@@ -12,6 +12,8 @@ import type { Site } from '../../shared/measurements'
 
 export const productSource = pgEnum('product_source', ['label', 'off', 'generic', 'estimate'])
 export const entrySource = pgEnum('entry_source', ['label', 'off', 'generic', 'estimate', 'lifesum'])
+export const GRAMS_BASIS = ['weighed', 'package', 'pieces', 'eyeball'] as const
+export type GramsBasis = typeof GRAMS_BASIS[number]
 export const mealEnum = pgEnum('meal', ['breakfast', 'lunch', 'dinner', 'snack'])
 
 // per-100 g value: up to 9999.99
@@ -57,10 +59,13 @@ export const products = pgTable('products', {
   c100: per100('c100').notNull(),
   ...extras100(),
   source: productSource('source').notNull(),
+  // food category set by hand (shared/foodCategory.ts); null = guessed from the name at read time
+  category: text('category'),
   note: text('note'),
   ...timestamps,
 }, t => [
   ...nutritionChecks('products', t),
+  check('products_category', sql`${t.category} in ('healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed')`),
   check('products_barcode_digits', sql`${t.barcode} ~ '^[0-9]{8,14}$'`),
   index('products_name_lower_idx').on(sql`lower(${t.name})`),
   // one product per barcode per user (Postgres allows many NULL barcodes)
@@ -92,6 +97,11 @@ export const entries = pgTable('entries', {
   sugar: numeric('sugar', { precision: 9, scale: 2, mode: 'number' }).generatedAlwaysAs(sql`round(grams * sugar100 / 100, 2)`),
   salt: numeric('salt', { precision: 9, scale: 3, mode: 'number' }).generatedAlwaysAs(sql`round(grams * salt100 / 100, 3)`),
   source: entrySource('source').notNull(),
+  // food category set by hand (or copied from the product); null = guessed from the name at read time
+  category: text('category'),
+  // where the grams came from (migration 0023): weighed, package (whole pack or its stated portion),
+  // pieces (counted pieces of a known weight), eyeball (a guess). NULL = not said (older entries, app entries)
+  gramsBasis: text('grams_basis').$type<GramsBasis>(),
   note: text('note'),
   // user who wrote the entry when it is not the diary's owner (a connected user); null = the owner
   loggedBy: text('logged_by'),
@@ -99,6 +109,7 @@ export const entries = pgTable('entries', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 }, t => [
   ...nutritionChecks('entries', t),
+  check('entries_category', sql`${t.category} in ('healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed')`),
   check('entries_grams_positive', sql`${t.grams} > 0 and ${t.grams} <= 5000`),
   index('entries_user_date_idx').on(t.userId, t.date),
   index('entries_product_idx').on(t.productId),

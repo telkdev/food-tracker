@@ -9,7 +9,7 @@ const year = computed(() => Number(route.query.year) || new Date().getFullYear()
 const requestFetch = useRequestFetch()
 const { data, error, refresh } = await useAsyncData(() => `wrapped-${year.value}`, () => requestFetch<any>('/api/wrapped', { query: { year: year.value } }), { watch: [year] })
 const d = (iso: string | null | undefined) => iso ? fmtDate(locale.value, iso, { day: 'numeric', month: 'long' }) : ''
-const catKey: Record<string, MsgKey> = { healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', sweet: 'catSweet', processed: 'catProcessed' }
+const catKey: Record<string, MsgKey> = { healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', junk: 'catJunk', sweet: 'catSweet', processed: 'catProcessed' }
 const mealKey: Record<string, MsgKey> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack: 'snack' }
 const cats = computed(() => Object.entries((data.value?.category_pct ?? {}) as Record<string, number>).filter(([k, v]) => catKey[k] && v > 0).sort((a, b) => b[1] - a[1]))
 const meals = computed(() => Object.entries((data.value?.meal_pct ?? {}) as Record<string, number>).filter(([k]) => mealKey[k]).sort((a, b) => b[1] - a[1]))

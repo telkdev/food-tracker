@@ -84,6 +84,7 @@
   --cat-healthy: var(--fiber);
   --cat-regular: color-mix(in srgb, var(--ink) 28%, transparent);
   --cat-fastfood: #c8702a;
+  --cat-junk: #8a5a2b;
   --cat-sweet: var(--sugar);
   --cat-processed: #7d6aa0;
   --water-ink: #24597a;
@@ -131,6 +132,7 @@
     --off-soft: #1b2c37;
     --water: #6fb6dc;
     --cat-fastfood: #eea05e;
+    --cat-junk: #c99467;
     --cat-processed: #b3a2d8;
     --water-ink: #9fd0ea;
     --water-soft: #172a35;
