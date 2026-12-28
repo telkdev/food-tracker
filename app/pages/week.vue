@@ -31,7 +31,10 @@ const goal = computed(() => data.value?.range.goal_kcal ?? settings.value?.kcalG
 const max = computed(() => Math.max(goal.value * 1.25, ...days.value.map(d => d.kcal)))
 const avg = computed(() => data.value?.range.avg_kcal_logged_days ?? null)
 const logged = computed(() => data.value?.range.logged_days ?? 0)
-const withinGoal = computed(() => days.value.filter(d => d.logged && d.kcal <= goal.value * 1.05).length)
+// Same rule as the digest and the coach report: finished days (not today) with at least 40 % of the goal logged count,
+// and a day is on target within ±10 % of the goal. Eating half the goal is not "within goal".
+const fullDays = computed(() => days.value.filter(d => d.logged && !d.isToday && d.kcal >= goal.value * 0.4))
+const withinGoal = computed(() => fullDays.value.filter(d => Math.abs(d.kcal - goal.value) <= goal.value * 0.1).length)
 const goalPct = computed(() => goal.value / max.value * 100)
 
 const short = (iso: string) => Number(span.value) === 7
@@ -76,8 +79,8 @@ const wrappedYear = computed(() => { const d = new Date(); const m = d.getMonth(
         </div>
         <div class="stat card">
           <span class="sl">{{ t('onTarget') }}</span>
-          <span class="sv num">{{ withinGoal }}<small> / {{ logged }}</small></span>
-          <span class="sh">{{ t('goalLine', { kcal: n(goal) }) }}</span>
+          <span class="sv num">{{ withinGoal }}<small> / {{ fullDays.length }}</small></span>
+          <span class="sh">{{ t('onTargetHint', { kcal: n(goal) }) }}</span>
         </div>
       </section>
 
