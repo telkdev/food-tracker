@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Day, Entry, Meal, Pickable, Settings, Water } from '~/utils/types'
+import type { Day, Entry, EntryUndo, Meal, Pickable, Settings, Water } from '~/utils/types'
 import { MEALS } from '~/utils/types'
 import type { SourceKey } from '~/utils/sources'
 import { addDays, diffDays, errMsg, fmtDate, mealNow } from '~/utils/format'
@@ -261,7 +261,7 @@ const planRow = computed(() => {
   return { head, sub }
 })
 
-async function onSaved(updated: Entry, before: { grams: number, meal: Meal, note: string | null, grams_basis: Entry['grams_basis'] | null }) {
+async function onSaved(updated: Entry, before: EntryUndo) {
   closeEdit()
   await load(current.value, { quiet: true })
   toast.show(t('saved'), {

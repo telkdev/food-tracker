@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { Entry, FoodCategory, Meal } from '~/utils/types'
+import type { Entry, EntryUndo, FoodCategory, Meal } from '~/utils/types'
 import { errMsg } from '~/utils/format'
 import { foodCategory } from '~~/shared/foodCategory'
 
 const props = defineProps<{ entry: Entry | null, meal: Meal | null }>()
-const emit = defineEmits<{ close: [], saved: [Entry, { grams: number, meal: Meal, note: string | null, grams_basis: Entry['grams_basis'] | null }], delete: [Entry] }>()
+const emit = defineEmits<{ close: [], saved: [Entry, EntryUndo], delete: [Entry] }>()
 const { t, n } = useT()
 
 const grams = ref(0)
@@ -47,7 +47,8 @@ async function save() {
     if (note.value !== (e.note ?? '')) body.note = note.value.trim() || null
     if (weighedChanged.value) body.grams_basis = 'weighed'
     if (category.value !== savedCategory.value) body.category = category.value
-    const before = { grams: e.grams, meal: (props.meal ?? e.meal) as Meal, note: e.note ?? null, grams_basis: e.grams_basis ?? null }
+    const before: EntryUndo = { grams: e.grams, meal: (props.meal ?? e.meal) as Meal, note: e.note ?? null, grams_basis: e.grams_basis ?? null }
+    if ('category' in body) before.category = savedCategory.value
     const updated = await $fetch<Entry>(`/api/entries/${e.id}`, { method: 'PATCH', body })
     emit('saved', updated, before)
   }
