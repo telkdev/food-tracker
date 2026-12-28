@@ -74,3 +74,16 @@ describe('fast food in Ukrainian and with other words in the name', () => {
     expect(cat(name, 250, 30)).not.toBe('fastfood')
   })
 })
+
+describe('pastry, pies and curd bars', () => {
+  it.each(['Хамон (в круассане)', 'Круассан с салями'])('%s → regular, not sweet', (name) => {
+    expect(cat(name, 380, 30)).toBe('regular')
+  })
+  it.each(['Пирожок с капустой', 'Вареники с картошкой', 'Pierogi ruskie'])('%s → regular, not a vegetable', (name) => {
+    expect(cat(name, 230, 35)).toBe('regular')
+  })
+  it('glazed curd bar is sweet even without sugar; processed cheese is not', () => {
+    expect(cat('Сырок глазированный', 410, 30)).toBe('sweet')
+    expect(cat('Сырок плавленый Дружба', 260, 3)).not.toBe('sweet')
+  })
+})
