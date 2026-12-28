@@ -34,6 +34,8 @@ export interface Entry {
   extras_est?: ExtraKey[]
   /** healthy, regular, fast food, junk, sweet or processed: set by hand (category_manual) or guessed on the server */
   category?: FoodCategory
+  /** where the grams came from; eyeball = guessed. Missing = not said */
+  grams_basis?: 'weighed' | 'package' | 'pieces' | 'eyeball'
   category_manual?: boolean
   source: EntrySource
   note: string | null
@@ -52,6 +54,8 @@ export interface Day {
   categories?: Record<FoodCategory, number>
   remaining_kcal: number
   estimate_kcal?: number
+  /** kcal from entries whose grams were guessed */
+  grams_guessed_kcal?: number
   streak?: Streak
   water: Water
   meals: Record<Meal, { totals: Totals, entries: Entry[] }>
