@@ -330,6 +330,7 @@ export const productPortions = pgTable('product_portions', {
   check('product_portions_name', sql`char_length(${t.name}) between 1 and 40`),
 ])
 export type ProductPortion = typeof productPortions.$inferSelect
+/**
  * Food planned ahead ("tomorrow lunch: chicken 200 g, rice 150 g"). Not part of any day total until eaten:
  * "eat" logs it as an ordinary entry (with the plan's values) and deletes the plan row.
  */
