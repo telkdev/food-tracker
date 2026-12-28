@@ -254,7 +254,7 @@ export function buildMcpServer(uid: string) {
 
   server.registerTool('eat_planned', {
     title: 'Eaten as planned',
-    description: 'Log planned food as eaten (with the planned grams and values) and remove it from the plan: ids from get_planned, or date + meal for everything planned there. log_date logs it on another day. If the grams differ, call update_entry on the created entries afterwards.',
+    description: 'Log planned food as eaten (with the planned grams and values) and remove it from the plan: ids from get_planned, or date + meal for everything planned there. It is logged on the planned day, or today if that day is still ahead; log_date sets another day. If the grams differ, call update_entry on the created entries afterwards.',
     inputSchema: { ids: z.array(z.string()).optional(), date: date.optional(), meal: meal.optional(), log_date: date.optional() },
   }, tool('eat_planned', async args => {
     const r = await eatPlanned(uid, parseOr400(eatPlannedSchema, args))

@@ -13,7 +13,7 @@ export const eatPlannedSchema = z.object({
   /** or everything planned for this date + meal */
   date: isoDate.optional(),
   meal: mealSchema.optional(),
-  /** log on another day than planned (default: the planned day) */
+  /** log on another day (default: the planned day, or today if that day is still ahead) */
   log_date: isoDate.optional(),
 }).refine(v => v.ids || (v.date && v.meal), 'give ids, or date and meal')
 
@@ -63,11 +63,13 @@ export async function eatPlanned(uid: string, input: z.infer<typeof eatPlannedSc
   // one log_food call per planned day + meal
   const groups = new Map<string, typeof rows>()
   for (const r of rows) { const k = `${r.date}|${r.meal}`; groups.set(k, [...(groups.get(k) ?? []), r]) }
+  // eaten now: a plan for a later day goes into today, not the future (log_date overrides)
+  const today = localDate((await getSettings(uid)).timezone)
   let last: Awaited<ReturnType<typeof logFood>> | null = null
   const created: Awaited<ReturnType<typeof logFood>>['created'] = []
   for (const list of groups.values()) {
     last = await logFood(uid, {
-      date: input.log_date ?? list[0]!.date, meal: list[0]!.meal,
+      date: input.log_date ?? (list[0]!.date > today ? today : list[0]!.date), meal: list[0]!.meal,
       items: list.map(r => r.productId
         ? { name: r.name, grams: r.grams, product_id: r.productId }
         : { name: r.name, grams: r.grams, per100: r.per100, source: r.source as 'label' }),
