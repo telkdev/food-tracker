@@ -45,6 +45,8 @@ const showLabel = (i: number) => Number(span.value) === 7 || i % 5 === 4 || i ==
 const reportOpen = ref(false)
 
 useHead({ title: () => `${t('weekTitle')} · ${t('appName')}` })
+// year recap link from Dec 1 to Jan 31 (in January: the year just ended)
+const wrappedYear = computed(() => { const d = new Date(); const m = d.getMonth(); return m === 11 ? d.getFullYear() : m === 0 ? d.getFullYear() - 1 : null })
 </script>
 
 <template>
@@ -80,6 +82,12 @@ useHead({ title: () => `${t('weekTitle')} · ${t('appName')}` })
       </section>
 
       <WeightCard />
+
+      <NuxtLink v-if="wrappedYear" :to="`/wrapped?year=${wrappedYear}`" class="tips-link card">
+        <span class="tl-ic"><Icon name="tips" :size="20" /></span>
+        <span class="tl-tx"><strong>{{ t('wrTitle', { year: wrappedYear }) }}</strong><span>{{ t('wrHint') }}</span></span>
+        <Icon name="right" :size="20" class="tl-chev" />
+      </NuxtLink>
 
       <NuxtLink to="/tips" class="tips-link card">
         <span class="tl-ic"><Icon name="tips" :size="20" /></span>

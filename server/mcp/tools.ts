@@ -458,6 +458,17 @@ export function buildMcpServer(uid: string) {
     return buildDigest(period, cur.report, prev?.report ?? null, streak.days)
   }))
 
+  server.registerTool('get_wrapped', {
+    title: 'Year recap',
+    description: 'Fun year recap ("итоги года", "Wrapped") of his diary: logged days, longest streak, top foods with how many times and kg, protein hero, biggest day, days on target, meal and food-category shares, water litres, weight change. Tell it like a short, warm story in his language, 5–8 lines; the app shows it at /wrapped.',
+    inputSchema: { year: z.number().int().optional().describe('defaults to the current year') },
+    annotations: { readOnlyHint: true },
+  }, tool('get_wrapped', async ({ year }: { year?: number }) => {
+    const w = await getWrapped(uid, year ?? new Date().getFullYear())
+    const origin = (useRuntimeConfig().siteUrl || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '')
+    return { ...w, ...(origin ? { url: `${origin}/wrapped?year=${w.year}` } : {}) }
+  }))
+
   server.registerTool('get_report', {
     title: 'Coach report for a period',
     description: [
