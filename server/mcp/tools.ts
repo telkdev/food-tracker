@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
+import { SITES, type Site } from '../../shared/measurements'
 import type { DigestPeriod } from '../utils/digest'
 import { CARD_HTML, CARD_META, CARD_MIME, CARD_URI, cardData } from './card'
 
@@ -449,6 +450,40 @@ export function buildMcpServer(uid: string) {
       goal_kcal: w.goal_kcal, check: w.check, expenditure: w.expenditure,
       recent: w.points.slice(-14).map(p => [p.date, p.kg, p.trend]), recent_format: '[date, kg, trend kg]',
     }
+  }))
+
+  server.registerTool('log_measurement', {
+    title: 'Log body measurement',
+    description: [
+      'Save a body measurement in cm (default today, Europe/Warsaw): waist, hips, chest, neck, arm or thigh. One per site per day: a second one the same day replaces it.',
+      'Waist is the one that matters: once a week, in the morning before food, at the navel, relaxed, tape level. In a recomposition it shows progress the scale hides.',
+      'Log several sites with several calls. Confirm briefly with the change from the result, e.g. "Записал талию 88 см (−1,5 см за 4 недели)".',
+    ].join(' '),
+    inputSchema: {
+      site: z.enum(SITES).describe('waist | hips | chest | neck | arm | thigh'),
+      cm: z.number().min(15).max(250).describe('Centimetres, e.g. 88.5'),
+      date: date.optional(),
+    },
+  }, tool('log_measurement', async (args: { site: Site, cm: number, date?: string }) => {
+    const { site, cm, date: d } = parseOr400(measurementSchema, args)
+    const saved = await setMeasurement(uid, site, cm, d)
+    const m = await getMeasurements(uid)
+    const sum = m.sites.find(x => x.site === site)
+    return { saved, change_cm: sum?.change_cm ?? null, change_days: sum?.days ?? null, waist: site === 'waist' ? m.waist : undefined }
+  }))
+
+  server.registerTool('get_measurements', {
+    title: 'Body measurements',
+    description: [
+      'His body measurements: latest value per site, change against a measurement about 4 weeks earlier, and the waist read with the weight trend over the same span.',
+      'waist.verdict: recomp = waist down while weight is flat or up (fat out, muscle in: it works even if the scale stands still); fat_loss = both down;',
+      'waist_down = waist down, no weight data; waist_up = waist up beyond tape noise (±1 cm); steady = within noise. waist_due = no waist in the last 7 days.',
+    ].join(' '),
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, tool('get_measurements', async () => {
+    const m = await getMeasurements(uid)
+    return { today: m.today, sites: m.sites.map(({ points, ...x }) => ({ ...x, recent: points.slice(-6).map(p => [p.date, p.cm]) })), waist: m.waist, waist_due: m.waist_due }
   }))
 
   server.registerTool('set_goals', {

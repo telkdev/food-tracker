@@ -169,6 +169,13 @@
       "when": 1794400000000,
       "tag": "0023_grams_basis",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1794500000000,
+      "tag": "0024_body_measurements",
+      "breakpoints": true
     }
   ]
 }
