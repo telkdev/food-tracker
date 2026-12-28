@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid,
 } from 'drizzle-orm/pg-core'
+import type { Site } from '../../shared/measurements'
 
 /**
  * All nutrition values are per 100 g.
@@ -155,6 +156,19 @@ export const weights = pgTable('weights', {
 }, t => [
   primaryKey({ name: 'weights_pkey', columns: [t.userId, t.date] }),
   check('weights_kg_range', sql`${t.kg} between 30 and 300`),
+])
+
+/** Body measurements in cm (waist first), one value per site per local day; a second one the same day replaces it. */
+export const bodyMeasurements = pgTable('body_measurements', {
+  userId: userId(),
+  date: date('date', { mode: 'string' }).notNull(),
+  site: text('site').$type<Site>().notNull(),
+  cm: numeric('cm', { precision: 5, scale: 1, mode: 'number' }).notNull(),
+  ...timestamps,
+}, t => [
+  primaryKey({ name: 'body_measurements_pkey', columns: [t.userId, t.date, t.site] }),
+  check('body_measurements_site', sql`${t.site} in ('waist', 'hips', 'chest', 'neck', 'arm', 'thigh')`),
+  check('body_measurements_cm_range', sql`${t.cm} between 15 and 250`),
 ])
 
 /** Drinks, one row per tap / log ("+250 ml"). The day total is the sum; undo deletes the row. */
