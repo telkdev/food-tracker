@@ -176,6 +176,9 @@ export interface Pickable {
   origin: 'my_products' | 'open_food_facts' | 'recent' | 'manual'
 }
 
+/** Food planned ahead (GET /api/planned): not in day totals until eaten. */
+export interface PlannedItem { id: string, date: string, meal: Meal, name: string, grams: number, product_id: string | null, per100: Per100, source: string, kcal: number }
+
 export interface SavedMealItem { name: string, grams: number, product_id: string | null, per100: Per100, source: EntrySource }
 export interface SavedMeal { id: string, name: string, default_meal: Meal | null, items: SavedMealItem[], kcal: number }
 export interface Preference { key: string, text: string }

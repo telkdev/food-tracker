@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { Entry, Meal, Totals } from '~/utils/types'
-const props = defineProps<{ meal: Meal, data: { totals: Totals, entries: Entry[] } }>()
-defineEmits<{ add: [Meal], open: [Entry, Meal], save: [Meal] }>()
+import type { Entry, Meal, PlannedItem, Totals } from '~/utils/types'
+const props = defineProps<{ meal: Meal, data: { totals: Totals, entries: Entry[] }, planned?: PlannedItem[] }>()
+defineEmits<{ add: [Meal], open: [Entry, Meal], save: [Meal], eatPlanned: [PlannedItem], dropPlanned: [PlannedItem] }>()
 const { t, n } = useT()
 const hasEstimate = computed(() => props.data.entries.some(e => e.source === 'estimate'))
 </script>
@@ -20,10 +20,27 @@ const hasEstimate = computed(() => props.data.entries.some(e => e.source === 'es
     <div v-if="data.entries.length" class="entries">
       <EntryRow v-for="e in data.entries" :key="e.id" :entry="e" @open="$emit('open', $event, meal)" />
     </div>
+    <ul v-if="planned?.length" class="planned" :aria-label="t('plannedTitle')">
+      <li v-for="p in planned" :key="p.id">
+        <span class="pl-tag">{{ t('plannedTag') }}</span>
+        <span class="pl-name">{{ p.name }} <small class="num">{{ n(p.grams) }} {{ t('g') }}</small></span>
+        <span class="pl-k num">{{ n(p.kcal) }}</span>
+        <button type="button" class="pl-eat" :aria-label="t('plannedEat', { name: p.name })" @click="$emit('eatPlanned', p)"><Icon name="check" :size="18" />{{ t('plannedEatShort') }}</button>
+        <button type="button" class="icon-btn pl-x" :aria-label="t('plannedDrop', { name: p.name })" @click="$emit('dropPlanned', p)"><Icon name="close" :size="18" /></button>
+      </li>
+    </ul>
   </section>
 </template>
 
 <style scoped>
+.planned { list-style: none; margin: 0; padding: 0 0 0 var(--s-2); }
+.planned li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: var(--s-2); min-height: 44px; border-top: 1px dashed var(--line-strong); color: var(--ink-2); font-size: var(--fs-sm); }
+.pl-tag { font-size: var(--fs-2xs); padding: 1px 6px; border-radius: var(--r-pill); border: 1px dashed var(--line-strong); color: var(--ink-3); }
+.pl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-name small { color: var(--ink-3); }
+.pl-k { color: var(--ink-3); }
+.pl-eat { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px 0 8px; border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent-soft-ink); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.pl-x { width: 36px; height: 36px; color: var(--ink-3); }
 .meal { overflow: hidden; }
 /* meals sit flat on the page; rows bleed 8px past the text column so press states have room */
 .meal.card { background: none; box-shadow: none; border-radius: 0; overflow: visible; margin-inline: calc(-1 * var(--s-2)); }

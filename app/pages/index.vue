@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Day, Entry, EntryUndo, Meal, Pickable, Settings, Water } from '~/utils/types'
+import type { Day, Entry, EntryUndo, Meal, Pickable, PlannedItem, Settings, Water } from '~/utils/types'
 import { MEALS } from '~/utils/types'
 import type { SourceKey } from '~/utils/sources'
 import { addDays, diffDays, errMsg, fmtDate, mealNow } from '~/utils/format'
@@ -107,6 +107,34 @@ onBeforeUnmount(() => {
   settings.value = null
 })
 const shift = (k: number) => go(addDays(current.value, k))
+
+// ---------- food planned ahead (Claude plan_food): rows under each meal on today, own diary only ----------
+const planned = ref<PlannedItem[]>([])
+async function loadPlanned() {
+  planned.value = []
+  if (diaryFor.value || !current.value || current.value !== today.value) return
+  try { planned.value = (await $fetch<{ items: PlannedItem[] }>('/api/planned', { query: { date: current.value } })).items }
+  catch { /* no planned rows */ }
+}
+onMounted(loadPlanned)
+watch([current, diaryFor], loadPlanned)
+const plannedOf = (m: Meal) => planned.value.filter(p => p.meal === m)
+async function eatPlanned(p: PlannedItem) {
+  try {
+    const r = await $fetch<{ created: Entry[], day: Day }>('/api/planned/eat', { method: 'POST', body: { ids: [p.id] } })
+    planned.value = planned.value.filter(x => x.id !== p.id)
+    onAdded(r.day, r.created, p.name)
+  }
+  catch (e) { toast.show(errMsg(e, t('somethingWrong'))) }
+}
+async function dropPlanned(p: PlannedItem) {
+  try {
+    await $fetch(`/api/planned/${p.id}`, { method: 'DELETE' })
+    planned.value = planned.value.filter(x => x.id !== p.id)
+    toast.show(t('plannedRemoved', { name: p.name }))
+  }
+  catch (e) { toast.show(errMsg(e, t('somethingWrong'))) }
+}
 
 // swipe left/right on the page to change day
 let sx = 0, sy = 0, st = 0
@@ -415,7 +443,7 @@ const greeting = computed(() => {
           <DayDetailsChip v-if="day.extras && day.extras_goal" :extras="day.extras" :goal="day.extras_goal" :kcal="day.totals.kcal" :categories="day.categories" @open="k => sourceKey = k" />
         </div>
 
-        <MealSection v-for="m in MEALS" :id="`sec-${m}`" :key="m" class="msec" :meal="m" :data="day.meals[m]" @add="openAdd" @open="openEdit" @save="saveUsual" />
+        <MealSection v-for="m in MEALS" :id="`sec-${m}`" :key="m" class="msec" :meal="m" :data="day.meals[m]" :planned="plannedOf(m)" @add="openAdd" @eat-planned="eatPlanned" @drop-planned="dropPlanned" @open="openEdit" @save="saveUsual" />
 
         <p v-if="anyOff" class="attribution foot">{{ t('offAttribution') }}</p>
       </div>

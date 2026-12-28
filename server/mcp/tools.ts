@@ -267,6 +267,47 @@ export function buildMcpServer(uid: string) {
     return { saved: await setPortion(uid, parseOr400(portionSchema, args)) }
   }))
 
+  server.registerTool('plan_food', {
+    title: 'Plan food ahead',
+    description: [
+      'Plan food for today or a later day and meal ("на завтра в обед курица 200 г и рис 150 г", meal prep for the week). Planned food is NOT in the diary',
+      'and not in day totals; the result shows projected_kcal (logged + planned) against the goal. Items resolve like log_food (product_id, per100 + source, or name + grams).',
+      'When he later says he ate it as planned, call eat_planned (ids, or date + meal); if he ate something else, log_food that and delete_planned the rest.',
+      'In the app planned rows show under each meal with an "eaten" button. Never use this for food he already ate: that is log_food.',
+    ].join(' '),
+    inputSchema: {
+      date: date.describe('YYYY-MM-DD, today or later'),
+      meal,
+      items: z.array(z.object({
+        name: z.string(), grams: z.number(), product_id: z.string().optional(),
+        per100: per100.optional(), source: z.enum(['label', 'off', 'generic', 'estimate']).optional(),
+        aliases: z.array(z.string()).optional(),
+      })),
+    },
+  }, tool('plan_food', async args => planFood(uid, parseOr400(planFoodSchema, args))))
+
+  server.registerTool('get_planned', {
+    title: 'Planned food for a day',
+    description: 'What is planned for a day (default today): items with ids, planned_kcal, logged_kcal and projected_kcal against goal_kcal.',
+    inputSchema: { date: date.optional() },
+    annotations: { readOnlyHint: true },
+  }, tool('get_planned', async (args: { date?: string }) => plannedDay(uid, args.date ? parseOr400(isoDate, args.date) : localDate((await getSettings(uid)).timezone))))
+
+  server.registerTool('eat_planned', {
+    title: 'Eaten as planned',
+    description: 'Log planned food as eaten (with the planned grams and values) and remove it from the plan: ids from get_planned, or date + meal for everything planned there. It is logged on the planned day, or today if that day is still ahead; log_date sets another day. If the grams differ, call update_entry on the created entries afterwards.',
+    inputSchema: { ids: z.array(z.string()).optional(), date: date.optional(), meal: meal.optional(), log_date: date.optional() },
+  }, tool('eat_planned', async args => {
+    const r = await eatPlanned(uid, parseOr400(eatPlannedSchema, args))
+    return { created: r.created, day: dayTotals(r.day) }
+  }))
+
+  server.registerTool('delete_planned', {
+    title: 'Remove a planned item',
+    description: 'Remove one planned item by id (get_planned) when the plan changed. Diary entries are not affected.',
+    inputSchema: { id: z.string() },
+  }, tool('delete_planned', async (args: { id: string }) => ({ deleted: await deletePlanned(uid, parseOr400(z.uuid(), args.id)) })))
+
   server.registerTool('delete_meal', {
     title: 'Delete a usual meal',
     description: 'Delete a usual meal by id (from get_context). Diary entries are not affected.',
