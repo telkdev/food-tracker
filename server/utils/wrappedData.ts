@@ -1,10 +1,11 @@
 import { and, asc, between, eq } from 'drizzle-orm'
-import { buildWrapped } from './wrapped'
+import { buildWrapped, defaultWrappedYear } from './wrapped'
 
 /** Year recap for one user (see ./wrapped.ts). Years before the app existed simply come back empty. */
-export async function getWrapped(uid: string, year: number) {
-  if (!Number.isInteger(year) || year < 2020 || year > 2100) throw createError({ statusCode: 400, statusMessage: 'Invalid year' })
+export async function getWrapped(uid: string, yearIn?: number) {
   const s = await getSettings(uid)
+  const year = yearIn ?? defaultWrappedYear(localDate(s.timezone))
+  if (!Number.isInteger(year) || year < 2020 || year > 2100) throw createError({ statusCode: 400, statusMessage: 'Invalid year' })
   const from = `${year}-01-01`
   const to = `${year}-12-31`
   const db = useDb()
