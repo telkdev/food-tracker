@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
+import type { DigestPeriod } from '../utils/digest'
 import { CARD_HTML, CARD_META, CARD_MIME, CARD_URI, cardData } from './card'
 
 // Compact output: no indentation, rounded numbers, empty fields dropped. Every char here lands in Claude's context.
@@ -428,6 +429,28 @@ export function buildMcpServer(uid: string) {
       water_goal_ml: z.number().int().nullable().optional(),
     },
   }, tool('set_goals', async args => setGoals(uid, parseOr400(goalsSchema, args))))
+
+  server.registerTool('get_digest', {
+    title: 'How did the period go',
+    description: [
+      'Short digest for chat: yesterday, today so far, the last 7 days ("week") or the last 30 days ("month").',
+      'Returns averages over complete days vs goals, days within ±10% kcal and with protein ≥ 90%, water, weight change, best and worst day [date, kcal],',
+      'vs_prev (change of avg kcal, protein and logged days against the same-length period before) and up to 3 highlights as codes',
+      '(gaps = days with nothing logged, all_on_target, kcal_over / kcal_under with avg kcal vs goal, protein_short with avg % of goal, fastfood days, weight change_kg, water_low, streak).',
+      'Use it for "как прошла неделя / вчера / месяц"; answer in 2–4 sentences from it, in his language, without listing every number. For a coach-style report or a PDF use get_report.',
+    ].join(' '),
+    inputSchema: { period: z.enum(['yesterday', 'today', 'week', 'month']).describe('week = last 7 days including today, month = last 30 days') },
+    annotations: { readOnlyHint: true },
+  }, tool('get_digest', async ({ period }: { period: DigestPeriod }) => {
+    const s = await getSettings(uid)
+    const r = digestRange(period, localDate(s.timezone))
+    const [cur, prev, streak] = await Promise.all([
+      getReport(uid, r.from, r.to),
+      getReport(uid, r.prevFrom, r.prevTo).catch(() => null),
+      getStreak(uid, s),
+    ])
+    return buildDigest(period, cur.report, prev?.report ?? null, streak.days)
+  }))
 
   server.registerTool('get_report', {
     title: 'Coach report for a period',
