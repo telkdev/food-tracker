@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import type { Entry, Meal } from '~/utils/types'
+import type { Entry, FoodCategory, Meal } from '~/utils/types'
 import { errMsg } from '~/utils/format'
+import { foodCategory } from '~~/shared/foodCategory'
 
 const props = defineProps<{ entry: Entry | null, meal: Meal | null }>()
 const emit = defineEmits<{ close: [], saved: [Entry, { grams: number, meal: Meal, note: string | null, grams_basis: Entry['grams_basis'] | null }], delete: [Entry] }>()
@@ -11,6 +12,8 @@ const meal = ref<Meal>('breakfast')
 const note = ref('')
 // "weighed" switch: shown for entries whose grams were guessed, ticked as soon as he types a new weight
 const weighed = ref(false)
+// set by hand; null = auto
+const category = ref<FoodCategory | null>(null)
 const busy = ref(false)
 const error = ref('')
 
@@ -20,13 +23,17 @@ watch(() => props.entry, (e) => {
   meal.value = props.meal ?? e.meal ?? 'breakfast'
   note.value = e.note ?? ''
   weighed.value = e.grams_basis === 'weighed'
+  category.value = e.category_manual ? e.category ?? null : null
   error.value = ''
 }, { immediate: true })
 const guessedGrams = computed(() => props.entry?.grams_basis === 'eyeball')
 watch(grams, (g) => { if (guessedGrams.value && props.entry && g !== props.entry.grams) weighed.value = true })
 
 const weighedChanged = computed(() => guessedGrams.value && weighed.value)
-const changed = computed(() => !!props.entry && (grams.value !== props.entry.grams || meal.value !== (props.meal ?? props.entry.meal) || note.value !== (props.entry.note ?? '') || weighedChanged.value))
+// what the server would guess without a hand-set category
+const guess = computed(() => props.entry ? foodCategory({ name: props.entry.name, kcal: props.entry.per100.kcal, c: props.entry.per100.c, sugar: props.entry.per100.sugar }) : 'regular')
+const savedCategory = computed(() => props.entry?.category_manual ? props.entry.category ?? null : null)
+const changed = computed(() => !!props.entry && (grams.value !== props.entry.grams || meal.value !== (props.meal ?? props.entry.meal) || note.value !== (props.entry.note ?? '') || category.value !== savedCategory.value || weighedChanged.value))
 
 async function save() {
   const e = props.entry
@@ -39,6 +46,7 @@ async function save() {
     if (meal.value !== (props.meal ?? e.meal)) body.meal = meal.value
     if (note.value !== (e.note ?? '')) body.note = note.value.trim() || null
     if (weighedChanged.value) body.grams_basis = 'weighed'
+    if (category.value !== savedCategory.value) body.category = category.value
     const before = { grams: e.grams, meal: (props.meal ?? e.meal) as Meal, note: e.note ?? null, grams_basis: e.grams_basis ?? null }
     const updated = await $fetch<Entry>(`/api/entries/${e.id}`, { method: 'PATCH', body })
     emit('saved', updated, before)
@@ -80,6 +88,7 @@ const chips = computed(() => {
         <span>{{ t('meal') }}</span>
         <MealPicker v-model="meal" />
       </div>
+      <CategoryPicker v-model="category" :guess="guess" :hint="t('catSpread')" />
       <label class="field">
         <span>{{ t('note') }}</span>
         <input v-model="note" class="input" maxlength="500" autocomplete="off">

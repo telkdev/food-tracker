@@ -33,7 +33,7 @@ export const FOOD_TYPES: FoodType[] = [
   { type: 'butter', re: w('масло сливоч|сливочн\\p{L}* масло|масло(?!\\p{L})|masło|butter'), fiber: 0, sugar: { c: 1 }, salt: 0.1 },
   // composite dishes: before the sauces, cheese, meat and bread they contain
   { type: 'sushi', re: w('суши|ролл|роллы|sushi|maki|onigiri'), fiber: { c: 0.03 }, sugar: { c: 0.2 }, salt: 0.8 },
-  { type: 'dish', re: w('пицц|бургер|smash|хот-?дог|шаурм|шаверм|кебаб|аранчини|гуляш|рагу|мешанк|суп|борщ|солянк|пельмен|варени|лазань|ризотто|плов|котлет|крокет|наггетс|шницел|запеканк|омлет с|pizz|burger|hot ?dog|kebab|gulasz|zup|pierog|kotlet|krokiet|lasagn|risott|nugget|schnitzel|stew|soup'), fiber: { c: 0.07, min: 0.5 }, sugar: { c: 0.12 }, salt: 1.2 },
+  { type: 'dish', re: w('пицц|бургер|smash|хот-?дог|шаурм|шаверм|кебаб|аранчини|гуляш|рагу|мешанк|суп|борщ|солянк|пельмен|варени|лазань|ризотто|плов|котлет|крокет|наггетс|шницел|запеканк|омлет с|пад-?тай|вок(?!\\p{L})|рамен|удон|лагман|фо бо|бибимбап|карри|буррито|паэль|готов\\p{L}* блюд|gotowe dani|pad ?thai|wok|ramen|udon|pho(?!\\p{L})|curry|burrito|paell|ready meal|pizz|burger|hot ?dog|kebab|gulasz|zup|pierog|kotlet|krokiet|lasagn|risott|nugget|schnitzel|stew|soup'), fiber: { c: 0.07, min: 0.5 }, sugar: { c: 0.12 }, salt: 1.2 },
   // sauces
   { type: 'soy-sauce', re: w('соев\\p{L}* соус|sos sojow|soy sauce'), fiber: 0, sugar: { c: 0.3 }, salt: 14 },
   { type: 'ketchup', re: w('кетчуп|ketchup'), fiber: 0.8, sugar: { c: 0.85 }, salt: 2 },
@@ -45,7 +45,7 @@ export const FOOD_TYPES: FoodType[] = [
   // protein powder before sweets ("Whey, шоколад")
   { type: 'protein-powder', re: w('протеин|whey|białko serwatk|odżywk|protein'), fiber: 1, sugar: { c: 0.5 }, salt: 0.5 },
   // sweets: before milk ("молочный шоколад") and nuts ("батончик с арахисом")
-  { type: 'sweets', re: w('торт(?!ил)|тирамису|эклер|пирог|пирожн|печень[еяю]|шоколад|конфет|батончик|пралине|слойк|круассан|пончик|донат|вафл|мороже|десерт|кекс|маффин|чизкейк|зефир|мармелад|халв|ciast|czekolad|baton|cukierk|wafel|wafl|lody|pączek|drożdżówk|knoppers|ptyś|ptys|góralk|goralk|prince polo|cake|cookie|biscuit|donut|croissant|chocolate|candy|brownie|muffin|ice cream|dessert'), fiber: { c: 0.04, min: 1 }, sugar: { c: 0.6 }, salt: 0.3 },
+  { type: 'sweets', re: w('торт(?!ил)|тирамису|эклер|пирог|пирожн|печень[еяю]|шоколад|конфет|батончик|пралине|слойк|круассан|пончик|донат|вафл|мороже|десерт|кекс|маффин|чизкейк|зефир|мармелад|халв|ciast|czekolad|baton|cukierk|wafel|wafl|lody|pączek|drożdżówk|knoppers|cynamon|корич|с корицей|синнабон|cinnabon|cinnamon|słodk\\p{L}* bułk|bułk\\p{L}* słodk|ptyś|ptys|góralk|goralk|prince polo|cake|cookie|biscuit|donut|croissant|chocolate|candy|brownie|muffin|ice cream|dessert'), fiber: { c: 0.04, min: 1 }, sugar: { c: 0.6 }, salt: 0.3 },
   { type: 'sugar', re: w('мёд|мед|сахар|варень|джем|повидл|сироп|miód|cukier|dżem|syrop|honey|sugar|jam|syrup'), fiber: { c: 0.01 }, sugar: { c: 0.95 }, salt: 0 },
   { type: 'chips', re: w('чипс|сухарик|крекер|попкорн|paluszk|chips|chipsy|crisps|cracker|popcorn|pretzel|lay\'s'), fiber: 4, sugar: { c: 0.04 }, salt: 1.4 },
   // potato before dairy ("пюре с молоком и маслом")
