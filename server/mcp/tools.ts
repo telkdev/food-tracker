@@ -185,8 +185,14 @@ export function buildMcpServer(uid: string) {
   server.registerTool('log_meal', {
     ...cardUi,
     title: 'Log a usual meal',
-    description: 'Save a usual meal to the user\'s diary in the app, all items in one call (id from get_context; for another person, their meal ids from get_context with for_user, or his own). Use it when he says he ate one of his usual meals or asks to log it; never write it into a note or draft instead. scale multiplies every item\'s grams (e.g. 1.5). To change one item, log the meal and then fix that entry with update_entry, or log extra items with log_food.',
-    inputSchema: { for_user: forUser, meal_id: z.string(), date: date.optional(), meal: meal.optional(), scale: z.number().optional() },
+    description: 'Save a usual meal to the user\'s diary in the app, all items in one call (id from get_context; for another person, their meal ids from get_context with for_user, or his own). Use it when he says he ate one of his usual meals or asks to log it; never write it into a note or draft instead. scale multiplies every item\'s grams (e.g. 1.5). To change single items this time (\"как обычно, но без хлеба\", \"риса 100 г\") pass changes; extra items go to log_food in the same turn.',
+    inputSchema: {
+      for_user: forUser, meal_id: z.string(), date: date.optional(), meal: meal.optional(), scale: z.number().optional(),
+      changes: z.array(z.object({
+        item: z.string().describe('item name as in get_context meals (a unique part of it is enough)'),
+        grams: z.number().describe('grams eaten this time; 0 = left out'),
+      })).optional().describe('"как обычно, но без хлеба / риса 100 г": per-item grams instead of the usual (after scale)'),
+    },
   }, tool('log_meal', async (args: { for_user?: string }) => {
     const { target } = await resolveTarget(uid, args.for_user, 'log')
     const r = await logSavedMeal(target, parseOr400(logMealSchema, without(args)), uid)
