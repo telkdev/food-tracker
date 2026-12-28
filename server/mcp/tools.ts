@@ -1,20 +1,24 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { hasHair } from '../../shared/hair'
+import { SITES, type Site } from '../../shared/measurements'
 import type { DigestPeriod } from '../utils/digest'
 import { CARD_HTML, CARD_META, CARD_MIME, CARD_URI, cardData } from './card'
 
+const foodCat = z.enum(['healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed'])
+
 // Compact output: no indentation, rounded numbers, empty fields dropped. Every char here lands in Claude's context.
 const r1 = (n: number | null | undefined) => n == null ? n : Math.round(n * 10) / 10
-type AnyEntry = { id: string, meal?: string, name: string, grams: number, kcal: number | null, p: number | null, f: number | null, c: number | null, source: string, note?: string | null, category?: string }
+type AnyEntry = { id: string, meal?: string, name: string, grams: number, kcal: number | null, p: number | null, f: number | null, c: number | null, source: string, grams_basis?: string | null, note?: string | null, category?: string }
 const slimEntry = (e: AnyEntry) => ({
-  id: e.id, name: e.name, g: e.grams, kcal: r1(e.kcal), p: r1(e.p), f: r1(e.f), c: r1(e.c), src: e.source, ...(e.category ? { cat: e.category } : {}), ...(e.note ? { note: e.note } : {}),
+  id: e.id, name: e.name, g: e.grams, kcal: r1(e.kcal), p: r1(e.p), f: r1(e.f), c: r1(e.c), src: e.source, ...(e.grams_basis ? { gb: e.grams_basis } : {}), ...(e.category ? { cat: e.category } : {}), ...(e.note ? { note: e.note } : {}),
 })
 type Day = Awaited<ReturnType<typeof getDay>>
 const slimStreak = (k: Day['streak']) => ({ days: k.days, today_logged: k.today_logged, ...(k.milestone ? { milestone: true } : {}) })
 const dayTotals = (d: Day) => ({
   date: d.date, totals: d.totals, goal_kcal: d.goal.kcal, left_kcal: d.remaining_kcal,
   ...(d.estimate_kcal ? { estimate_kcal: d.estimate_kcal } : {}),
+  ...(d.grams_guessed_kcal ? { grams_guessed_kcal: d.grams_guessed_kcal } : {}),
   water_ml: d.water.ml, water_goal_ml: d.water.goal_ml,
   // [eaten g (unknown values estimated by food type), daily reference g, share of kcal with real values]
   ...(d.totals.kcal > 0
@@ -84,7 +88,7 @@ export function buildMcpServer(uid: string) {
   // tag replies for another person's diary so the confirmation names them
   const forOf = async (target: string) => (target === uid ? {} : { for_user: target, for_name: await userDisplayName(target) })
   const server = new McpServer(
-    { name: 'food-tracker', title: 'Food Tracker', version: '0.9.0' },
+    { name: 'food-tracker', title: 'Food Tracker', version: '0.10.0' },
     { instructions: [
       'Personal food diary of the signed-in user. This server IS the diary: an entry exists only if log_food or log_meal returned it. All values are per 100 g; the server computes totals. Dates are local Europe/Warsaw.',
       'Water and other drinks without calories (still or sparkling water, unsweetened tea, black coffee, herbal tea) go to log_water in ml, never to log_food. Drinks with calories (milk, juice, cola, latte, kefir, protein shake) go to log_food only and do not count as water.',
@@ -115,7 +119,7 @@ export function buildMcpServer(uid: string) {
       'With per100 you must give source. Values must be per 100 g, never per serving or per package.',
       'Always state whether the weight is raw or cooked in the name, e.g. "buckwheat, cooked"; follow the weighing rule from get_context.',
       'Oil, butter and sauces are separate items in the same call, never folded into the dish; ask about them for cooked or dressed food.',
-      'source: "label" (read from a package photo), "off" (Open Food Facts), "generic" (standard values for a generic food), "estimate" (you guessed grams or values, e.g. plate photo).',
+      'Two labels per item, always pass both: source = where the per-100 g values came from: "label" (package photo), "off" (Open Food Facts), "generic" (standard values for a plain food), "estimate" (you guessed the values); grams_basis = where the grams came from: "weighed", "package", "pieces" (counted, known piece weight), "eyeball" (guessed). A guessed weight with real values is source "label"/"off"/"generic" + grams_basis "eyeball", not "estimate". When he later weighs it, update_entry with grams and grams_basis "weighed".',
       'Pass meal explicitly when the user said it; otherwise it is inferred from the time. Pass date when the user means another day (e.g. logging last night\'s dinner after midnight).',
       'per100 may also carry fiber, sugar and salt: include them whenever the label or Open Food Facts has them, and omit them when unknown: the server then estimates them by food type for the day totals (marked as estimated), so do not invent them.',
       'Returns the created entries (g = grams), the updated day totals (fiber_sugar_salt: [eaten g, daily reference g, share of kcal with real values; the rest is estimated by food type]), needs_choice (items not logged yet, see above) and warnings (values that look wrong: kcal not matching the macros, cooked/dry mix-ups): fix those with update_entry or delete and log again, or tell him.',
@@ -132,7 +136,9 @@ export function buildMcpServer(uid: string) {
         aliases: z.array(z.string()).max(3).optional().describe('Up to 3 other names to look it up by when sent without product_id and per100, e.g. Polish names ("cynamonka", "bułka cynamonowa") for "булочка с корицей"'),
         per100: per100.optional(),
         source: z.enum(['label', 'off', 'generic', 'estimate']).optional(),
+        grams_basis: z.enum(['weighed', 'package', 'pieces', 'eyeball']).optional().describe('Where the grams came from: weighed (he weighed it), package (the whole pack or the portion printed on it), pieces (counted pieces of a known weight: from the label or weighed before), eyeball (a guess: "about", a plate photo, a typical weight)'),
         note: z.string().optional(),
+        category: foodCat.optional().describe('Only when he says what category it is; otherwise the server guesses it from the name'),
       })).min(1),
     },
   }, tool('log_food', async (args: { for_user?: string }) => {
@@ -252,7 +258,7 @@ export function buildMcpServer(uid: string) {
 
   server.registerTool('get_day', {
     title: 'Get a diary day',
-    description: 'Entries grouped by meal (empty meals omitted; g = grams, src = source, cat = food category guessed from name and values: healthy, regular, fastfood, sweet, processed), kcal_by_category, totals, goal and kcal left for one day (default today), and the current streak (as of today, whatever date is asked).',
+    description: 'Entries grouped by meal (empty meals omitted; g = grams, src = source of the values, gb = grams_basis (where the grams came from), cat = food category: healthy, regular, fastfood, junk, sweet, processed; guessed from the name unless set by hand), kcal_by_category, totals, estimate_kcal (kcal with guessed values), grams_guessed_kcal (kcal with guessed grams), goal and kcal left for one day (default today), and the current streak (as of today, whatever date is asked).',
     inputSchema: { date: date.optional(), for_user: forUser },
     annotations: { readOnlyHint: true },
   }, tool('get_day', async ({ date, for_user }: { date?: string, for_user?: string }) => {
@@ -327,15 +333,17 @@ export function buildMcpServer(uid: string) {
     inputSchema: {
       name: z.string(), brand: z.string().optional(), barcode: z.string().optional(),
       per100, source: z.enum(['label', 'off', 'generic', 'estimate']), note: z.string().optional(),
+      category: foodCat.nullable().optional().describe('Set by hand (null = guess from the name again); also applied to all entries of this product'),
     },
   }, tool('upsert_product', async args => upsertProduct(uid, parseOr400(upsertProductSchema, args))))
 
   server.registerTool('update_entry', {
     title: 'Edit an entry',
-    description: 'Change grams, meal, date, name or note of an existing entry (ids come from get_day). Totals are recomputed.',
+    description: 'Change grams, grams_basis (e.g. "weighed" once he weighs it), meal, date, name, note or food category of an existing entry (ids come from get_day). Totals are recomputed. category: when he says a food is in the wrong category (e.g. "это не фастфуд, а обычная еда"); it is applied to the entry\'s product and all its entries (or all entries with the same name), and null goes back to the guess.',
     inputSchema: {
-      id: z.string(), grams: z.number().optional(), meal: meal.optional(), date: date.optional(),
+      id: z.string(), grams: z.number().optional(), grams_basis: z.enum(['weighed', 'package', 'pieces', 'eyeball']).nullable().optional(), meal: meal.optional(), date: date.optional(),
       name: z.string().optional(), note: z.string().nullable().optional(), for_user: forUser,
+      category: foodCat.nullable().optional().describe('healthy | regular | fastfood (burger, pizza, shawarma) | junk (fries, nuggets, chips, instant noodles) | sweet | processed (sausages, ham); null = guess again'),
     },
   }, tool('update_entry', async ({ id, for_user, ...patch }: { id: string, for_user?: string } & Record<string, unknown>) => {
     const { target, onlyOwn } = await resolveTarget(uid, for_user, 'edit')
@@ -467,6 +475,40 @@ export function buildMcpServer(uid: string) {
     }
   }))
 
+  server.registerTool('log_measurement', {
+    title: 'Log body measurement',
+    description: [
+      'Save a body measurement in cm (default today, Europe/Warsaw): waist, hips, chest, neck, arm or thigh. One per site per day: a second one the same day replaces it.',
+      'Waist is the one that matters: once a week, in the morning before food, at the navel, relaxed, tape level. In a recomposition it shows progress the scale hides.',
+      'Log several sites with several calls. Confirm briefly with the change from the result, e.g. "Записал талию 88 см (−1,5 см за 4 недели)".',
+    ].join(' '),
+    inputSchema: {
+      site: z.enum(SITES).describe('waist | hips | chest | neck | arm | thigh'),
+      cm: z.number().min(15).max(250).describe('Centimetres, e.g. 88.5'),
+      date: date.optional(),
+    },
+  }, tool('log_measurement', async (args: { site: Site, cm: number, date?: string }) => {
+    const { site, cm, date: d } = parseOr400(measurementSchema, args)
+    const saved = await setMeasurement(uid, site, cm, d)
+    const m = await getMeasurements(uid)
+    const sum = m.sites.find(x => x.site === site)
+    return { saved, change_cm: sum?.change_cm ?? null, change_days: sum?.days ?? null, waist: site === 'waist' ? m.waist : undefined }
+  }))
+
+  server.registerTool('get_measurements', {
+    title: 'Body measurements',
+    description: [
+      'His body measurements: latest value per site, change against a measurement about 4 weeks earlier, and the waist read with the weight trend over the same span.',
+      'waist.verdict: recomp = waist down while weight is flat or up (fat out, muscle in: it works even if the scale stands still); fat_loss = both down;',
+      'waist_down = waist down, no weight data; waist_up = waist up beyond tape noise (±1 cm); steady = within noise. waist_due = no waist in the last 7 days.',
+    ].join(' '),
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+  }, tool('get_measurements', async () => {
+    const m = await getMeasurements(uid)
+    return { today: m.today, sites: m.sites.map(({ points, ...x }) => ({ ...x, recent: points.slice(-6).map(p => [p.date, p.cm]) })), waist: m.waist, waist_due: m.waist_due }
+  }))
+
   server.registerTool('set_goals', {
     title: 'Set goals',
     description: 'Set the daily kcal goal and optional protein/fat/carbs goals in grams, and the daily water goal in ml. Pass null to clear a macro goal; water_goal_ml null goes back to the goal suggested from his weight and activity.',
@@ -515,7 +557,7 @@ export function buildMcpServer(uid: string) {
     description: [
       'Summary for a period (a week, a month, any range up to a year) as a coach would read it: averages over complete days',
       '(days under 40% of the kcal goal are partial and left out), goals, days within ±10% kcal, days with protein ≥ 90% of goal, average fat and carbs vs goals, current weight,',
-      'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, food categories (share of kcal that was healthy / regular / fast food / sweet / processed, days with fast food, the worst offenders), top foods by kcal, protein, fat and carbs,',
+      'macro energy split, meal split, fiber/sugar/salt (unknown values estimated by food type; coverage = share of kcal with real values), water, food categories (share of kcal that was healthy / regular / fast food / sweet / processed, days with fast food or junk, the worst offenders), top foods by kcal, protein, fat and carbs,',
       'weight change, and per-day totals. pdf_url downloads the same report as a PDF in a browser where he is logged in to the app;',
       'in the app it is Week → "PDF-отчёт", which can share it straight to Telegram. Use this when he asks for a report or a summary for his coach.',
       'The PDF is in his report language (Settings → report language, Ukrainian by default, returned as report_lang); pass lang only when he asks for another language this time.',

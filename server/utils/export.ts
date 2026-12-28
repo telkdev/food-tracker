@@ -9,13 +9,14 @@ export async function exportUserData(uid: string) {
   const db = useDb()
   const s = schema
   const strip = <T extends { userId?: unknown }>(rows: T[]) => rows.map(({ userId: _, ...r }) => r)
-  const [entries, products, savedMeals, preferences, water, weights, recipes, settings, hairRoutines, hairLogs, hairPhotos] = await Promise.all([
+  const [entries, products, savedMeals, preferences, water, weights, measurements, recipes, settings, hairRoutines, hairLogs, hairPhotos] = await Promise.all([
     db.select().from(s.entries).where(eq(s.entries.userId, uid)).orderBy(asc(s.entries.date), asc(s.entries.loggedAt)),
     db.select().from(s.products).where(eq(s.products.userId, uid)).orderBy(asc(s.products.name)),
     db.select().from(s.savedMeals).where(eq(s.savedMeals.userId, uid)),
     db.select().from(s.preferences).where(eq(s.preferences.userId, uid)),
     db.select().from(s.water).where(eq(s.water.userId, uid)).orderBy(asc(s.water.date), asc(s.water.loggedAt)),
     db.select().from(s.weights).where(eq(s.weights.userId, uid)).orderBy(asc(s.weights.date)),
+    db.select().from(s.bodyMeasurements).where(eq(s.bodyMeasurements.userId, uid)).orderBy(asc(s.bodyMeasurements.date), asc(s.bodyMeasurements.site)),
     db.select().from(s.recipes).where(eq(s.recipes.userId, uid)),
     db.select().from(s.settings).where(eq(s.settings.userId, uid)),
     db.select().from(s.hairRoutines).where(eq(s.hairRoutines.userId, uid)),
@@ -25,10 +26,10 @@ export async function exportUserData(uid: string) {
   ])
   return {
     format: 'food-tracker-export', version: 1, exported_at: new Date().toISOString(), user: uid,
-    counts: { entries: entries.length, products: products.length, saved_meals: savedMeals.length, water: water.length, weights: weights.length },
+    counts: { entries: entries.length, products: products.length, saved_meals: savedMeals.length, water: water.length, weights: weights.length, measurements: measurements.length },
     settings: strip(settings)[0] ?? null,
     entries: strip(entries), products: strip(products), saved_meals: strip(savedMeals), preferences: strip(preferences),
-    water: strip(water), weights: strip(weights), recipes: strip(recipes),
+    water: strip(water), weights: strip(weights), measurements: strip(measurements), recipes: strip(recipes),
     hair: { routines: strip(hairRoutines), logs: strip(hairLogs), photos: hairPhotos },
   }
 }

@@ -36,7 +36,7 @@ export interface ReportEntry {
   salt: number | null
   /** which of fiber / sugar / salt are estimated by food type rather than real values */
   est?: ('fiber' | 'sugar' | 'salt')[]
-  /** healthy, regular, fast food, sweet or processed (shared/foodCategory.ts) */
+  /** healthy, regular, fast food, junk, sweet or processed (shared/foodCategory.ts) */
   category?: FoodCategory
   source: string
 }
@@ -199,9 +199,9 @@ export function buildReport(input: ReportInput) {
   const catKcal = Object.fromEntries(FOOD_CATEGORIES.map(c => [c, sum(periodRows.filter(r => (r.category ?? 'regular') === c), r => r.kcal)])) as Record<FoodCategory, number>
   const categories = {
     pct: Object.fromEntries(FOOD_CATEGORIES.map(c => [c, allKcal ? r0(catKcal[c] / allKcal * 100) : 0])) as Record<FoodCategory, number>,
-    /** logged days with any fast food */
-    fastfood_days: [...byDate.values()].filter(rows => rows.some(r => r.category === 'fastfood')).length,
-    top_less_healthy: foods.filter(g => g.category === 'fastfood' || g.category === 'sweet' || g.category === 'processed')
+    /** logged days with any fast food or junk food */
+    fastfood_days: [...byDate.values()].filter(rows => rows.some(r => r.category === 'fastfood' || r.category === 'junk')).length,
+    top_less_healthy: foods.filter(g => g.category !== 'healthy' && g.category !== 'regular')
       .sort((a, b) => b.kcal - a.kcal).slice(0, 5).map(g => ({ ...foodRow(g), category: g.category })),
   }
 
