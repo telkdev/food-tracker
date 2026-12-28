@@ -170,6 +170,7 @@ export function buildMcpServer(uid: string) {
       meals_items_format: '[name, grams]',
       frequent: c.frequent.map(f => [f.id, f.name, f.last_g, Math.round(f.kcal100), f.times]),
       frequent_format: '[product_id, name, last grams, kcal per 100 g, times logged]',
+      ...(c.recipes.length ? { recipes: c.recipes.map(r => [r.id, r.product_id, r.name, r.cooked_grams, Math.round(r.per100.kcal)]), recipes_format: '[recipe_id, product_id for log_food, name, last cooked grams, kcal per 100 g]' } : {}),
       ...(c.portions.length ? { portions: c.portions.map(p => [p.product_id, p.product, p.name, p.grams]), portions_format: '[product_id, product name, portion name, grams in one]' } : {}),
       today: dayTotals(c.day),
       ...(target === uid ? { weight: await weightContext(uid) } : {}),
@@ -227,6 +228,27 @@ export function buildMcpServer(uid: string) {
     return { id: m.id, name: m.name, kcal: Math.round(m.kcal), items: m.items.map(i => [i.name, i.grams]) }
   }))
 
+  server.registerTool('save_recipe', {
+    title: 'Save a home recipe (by cooked pot weight)',
+    description: [
+      'For home cooking in a batch (soup, stew, rice, pasta, casserole): raw ingredients with grams as they went in, plus the weight of the whole cooked dish',
+      '(pot with food minus the empty pot). The server computes the dish per 100 g and saves it as a product; then log what he ate with log_food',
+      '(that product_id + the grams on his plate). Water can be left out: it changes the weight, not the nutrients.',
+      'Ingredients resolve like log_food items (product_id, per100 + source, or just name + grams from his products and past entries); if any is unclear nothing is saved and needs_choice comes back.',
+      'Next time he cooks the same dish: pass recipe_id and the new cooked_grams only (items omitted = same ingredients), or items to change them. Old diary entries keep their values.',
+      'His recipes are in get_context.recipes. Ask for the cooked weight if he did not weigh it; do not guess it.',
+    ].join(' '),
+    inputSchema: {
+      recipe_id: z.string().optional().describe('existing recipe (get_context.recipes) for a new batch or a fix'),
+      name: z.string().optional().describe('dish name, e.g. "Борщ" (required for a new recipe)'),
+      cooked_grams: z.number().describe('weight of the whole cooked dish in g, without the pot'),
+      items: z.array(z.object({
+        name: z.string(), grams: z.number().describe('raw grams as they went in'), product_id: z.string().optional(),
+        per100: per100.optional(), source: z.enum(['label', 'off', 'generic', 'estimate']).optional(),
+        aliases: z.array(z.string()).optional(),
+      })).optional(),
+    },
+  }, tool('save_recipe', async args => saveRecipe(uid, parseOr400(saveRecipeSchema, args))))
   server.registerTool('set_portion', {
     title: 'Remember a named portion',
     description: [
@@ -540,10 +562,10 @@ export function buildMcpServer(uid: string) {
   server.registerTool('get_wrapped', {
     title: 'Year recap',
     description: 'Fun year recap ("итоги года", "Wrapped") of his diary: logged days, longest streak, top foods with how many times and kg, protein hero, biggest day, days on target, meal and food-category shares, water litres, weight change. Tell it like a short, warm story in his language, 5–8 lines; the app shows it at /wrapped.',
-    inputSchema: { year: z.number().int().optional().describe('defaults to the current year') },
+    inputSchema: { year: z.number().int().optional().describe('defaults to the current year; in January to the year that just ended') },
     annotations: { readOnlyHint: true },
   }, tool('get_wrapped', async ({ year }: { year?: number }) => {
-    const w = await getWrapped(uid, year ?? new Date().getFullYear())
+    const w = await getWrapped(uid, year)
     const origin = (useRuntimeConfig().siteUrl || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '')
     return { ...w, ...(origin ? { url: `${origin}/wrapped?year=${w.year}` } : {}) }
   }))

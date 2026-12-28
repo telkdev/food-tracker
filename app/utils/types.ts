@@ -77,6 +77,9 @@ export interface Streak { days: number, today_logged: boolean, since: string | n
 export interface RangeDay { date: string, kcal: number, p: number, f: number, c: number, entries: number }
 export interface Range { from: string, to: string, goal_kcal: number, logged_days: number, avg_kcal_logged_days: number | null, days: RangeDay[] }
 
+/** PATCH body that puts an entry back as it was before an edit (category only when the edit changed it). */
+export type EntryUndo = { grams: number, meal: Meal, note: string | null, grams_basis: Entry['grams_basis'] | null, category?: FoodCategory | null }
+
 export interface Product {
   id: string
   name: string
@@ -87,6 +90,8 @@ export interface Product {
   note?: string | null
   category?: FoodCategory
   category_manual?: boolean
+  /** set when the product is a home recipe (Products list only) */
+  recipe_id?: string | null
 }
 
 export interface SearchResult {

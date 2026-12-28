@@ -5,7 +5,8 @@ import { fmtDate } from '~/utils/format'
 // Year recap (server/utils/wrapped.ts). Read-only.
 const { t, n, locale } = useT()
 const route = useRoute()
-const year = computed(() => Number(route.query.year) || new Date().getFullYear())
+// in January the recap of the year that just ended
+const year = computed(() => Number(route.query.year) || (new Date().getMonth() === 0 ? new Date().getFullYear() - 1 : new Date().getFullYear()))
 const requestFetch = useRequestFetch()
 const { data, error, refresh } = await useAsyncData(() => `wrapped-${year.value}`, () => requestFetch<any>('/api/wrapped', { query: { year: year.value } }), { watch: [year] })
 const d = (iso: string | null | undefined) => iso ? fmtDate(locale.value, iso, { day: 'numeric', month: 'long' }) : ''
@@ -63,7 +64,7 @@ useHead({ title: () => `${t('wrTitle', { year: year.value })} · ${t('appName')}
       <section v-if="data.top_foods.length" class="card list">
         <h2 class="section-title">{{ t('wrTopFoods') }}</h2>
         <ol>
-          <li v-for="f in data.top_foods" :key="f.name"><span class="nm">{{ f.name }}</span><span class="num muted">{{ t('wrTimes', { n: n(f.times), kg: n(f.kg, 1) }) }}</span></li>
+          <li v-for="f in data.top_foods" :key="f.name"><span class="nm">{{ f.name }}</span><span class="num muted">{{ f.g < 1000 ? t('wrTimesG', { n: n(f.times), g: n(f.g) }) : t('wrTimes', { n: n(f.times), kg: n(f.kg, 1) }) }}</span></li>
         </ol>
         <p v-if="data.protein_hero" class="hint">{{ t('wrProteinHero', { name: data.protein_hero.name, g: n(data.protein_hero.protein_g) }) }}</p>
       </section>

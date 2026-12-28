@@ -122,7 +122,7 @@ function extrasTotals(rows: (ExtrasRow & { kcal: number | null })[]) {
 }
 
 /** Translate Postgres CHECK violations into a readable 400. */
-function dbError(e: any): never {
+export function dbError(e: any): never {
   const code = e?.code ?? e?.cause?.code
   const constraint = e?.constraint_name ?? e?.cause?.constraint_name
   if (code === '23514') throw createError({ statusCode: 400, statusMessage: `Value rejected by sanity check (${constraint}). Per-100 g values look wrong: kcal must be 0–950, protein+fat+carbs ≤ 100 g, sugar ≤ carbs, fiber/sugar/salt 0–100 g.` })
@@ -450,8 +450,12 @@ export async function getProduct(uid: string, id: string) {
 
 /** All of My products, for the Products screen (search needs ≥ 2 chars). */
 export async function listMyProducts(uid: string, limit = 500) {
-  const rows = await useDb().select().from(schema.products).where(eq(schema.products.userId, uid)).orderBy(asc(sql`lower(${schema.products.name})`)).limit(limit)
-  return rows.map(publicProduct)
+  const [rows, recipes] = await Promise.all([
+    useDb().select().from(schema.products).where(eq(schema.products.userId, uid)).orderBy(asc(sql`lower(${schema.products.name})`)).limit(limit),
+    useDb().select({ id: schema.recipes.id, productId: schema.recipes.productId }).from(schema.recipes).where(eq(schema.recipes.userId, uid)),
+  ])
+  const recipeOf = new Map(recipes.map(r => [r.productId, r.id]))
+  return rows.map(p => ({ ...publicProduct(p), recipe_id: recipeOf.get(p.id) ?? null }))
 }
 
 export async function updateProduct(uid: string, id: string, input: UpsertProductInput) {
@@ -459,7 +463,8 @@ export async function updateProduct(uid: string, id: string, input: UpsertProduc
   const [row] = await useDb().update(schema.products).set({
     name: input.name, brand: input.brand ?? null, barcode,
     ...per100Cols(input.per100),
-    source: input.source, note: input.note ?? null, updatedAt: new Date(),
+    // note omitted = unchanged: the app's product sheet has no note field and must not wipe what Claude saved there
+    source: input.source, ...(input.note !== undefined ? { note: input.note || null } : {}), updatedAt: new Date(),
     ...(input.category !== undefined ? { category: input.category } : {}),
   }).where(and(eq(schema.products.userId, uid), eq(schema.products.id, id))).returning().catch(dbError)
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Product not found' })

@@ -39,7 +39,7 @@ export function buildWrapped(input: {
   }
   const list = [...foods.values()]
   const top = [...list].sort((a, b) => b.times - a.times || b.kcal - a.kcal).slice(0, 5)
-    .map(f => ({ name: f.name, times: f.times, kg: r1(f.grams / 1000) }))
+    .map(f => ({ name: f.name, times: f.times, kg: r1(f.grams / 1000), g: r0(f.grams) }))
   const proteinHero = [...list].sort((a, b) => b.p - a.p)[0]
 
   const mealKcal: Record<string, number> = {}
@@ -77,3 +77,9 @@ export function buildWrapped(input: {
 }
 
 export type Wrapped = ReturnType<typeof buildWrapped>
+
+/** Year shown when none is asked for: in January the recap of the year that just ended (local date, YYYY-MM-DD). */
+export function defaultWrappedYear(today: string) {
+  const y = Number(today.slice(0, 4))
+  return today.slice(5, 7) === '01' ? y - 1 : y
+}
