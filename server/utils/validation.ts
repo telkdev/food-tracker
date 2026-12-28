@@ -89,6 +89,8 @@ export const logMealSchema = z.object({
   date: isoDate.optional(),
   meal: mealSchema.optional(),
   scale: z.number().positive().max(5).optional(),
+  // "as usual but 100 g rice, no bread": per-item grams that replace the (scaled) usual grams; 0 leaves the item out
+  changes: z.array(z.object({ item: z.string().min(1).max(200), grams: z.number().min(0).max(5000) })).max(30).optional(),
 })
 
 export type SetPreferenceInput = z.infer<typeof setPreferenceSchema>
