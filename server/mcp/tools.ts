@@ -261,6 +261,24 @@ export function buildMcpServer(uid: string) {
     }
   }))
 
+  server.registerTool('search_history', {
+    title: 'Search past meals',
+    description: 'Search his past diary entries (not products) by words in the name, grouped into recurring foods: times, first and last date, usual grams (median), usual meal, values per 100 g of the latest entry, product_id when it has one. Use for "когда я последний раз ел …", "сколько я обычно ем …", or to log again a food eaten before that is not in his products (log it with its product_id, or with its per100 and source). Polish product names: try the Polish wording too.',
+    inputSchema: {
+      for_user: forUser,
+      query: z.string().describe('words from the food name'),
+      days: z.number().int().optional().describe('how far back, default 180, max 730'),
+    },
+    annotations: { readOnlyHint: true },
+  }, tool('search_history', async (args: { for_user?: string, query: string, days?: number }) => {
+    const { target } = await resolveTarget(uid, args.for_user, 'read')
+    const r = await searchHistory(target, args.query, args.days)
+    return {
+      ...(await forOf(target)), since: r.since,
+      results: r.results.map(x => ({ ...(x.product_id ? { product_id: x.product_id } : {}), name: x.name, times: x.times, first: x.first, last: x.last, usual_g: x.usual_g, meal: x.meal, per100: { kcal: x.kcal100, p: x.p100, f: x.f100, c: x.c100 }, source: x.source })),
+    }
+  }))
+
   server.registerTool('similar_products', {
     title: 'Values of similar products',
     description: [
