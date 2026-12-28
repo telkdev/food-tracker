@@ -65,3 +65,12 @@ describe('categoryKcal', () => {
     ])).toEqual({ healthy: 151, regular: 0, fastfood: 300, junk: 0, sweet: 0, processed: 0 })
   })
 })
+
+describe('fast food in Ukrainian and with other words in the name', () => {
+  it.each(['Піца Маргарита, готова', 'Піца з шинкою', 'Чізбургер', 'Гамбургер з сиром', 'Кесаділья з куркою', 'Zapiekanka z pieczarkami', 'Hamburger'])('%s → fastfood', (name) => {
+    expect(cat(name, 250, 30)).toBe('fastfood')
+  })
+  it.each(['Соус для піци', 'Ciasto do pizzy', 'Тісто для піци', 'Pizza sauce', 'Bułka do hamburgerów'])('%s is an ingredient, not the dish', (name) => {
+    expect(cat(name, 250, 30)).not.toBe('fastfood')
+  })
+})
