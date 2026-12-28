@@ -239,6 +239,15 @@ export function buildInsights(input: InsightInput) {
     if (diff >= 300) push('weekend', 'tip', { diff: r0(diff), weekend: r0(avg(we.map(d => d.kcal))), weekday: r0(avg(wd.map(d => d.kcal))) })
   }
 
+  // skipping breakfast (idea from nutrition-mcp get_meal_patterns): days without it end higher, i.e. it is made up later
+  const hasBreakfast = new Set(cEntries.filter(e => e.meal === 'breakfast').map(e => e.date))
+  const withB = complete.filter(d => hasBreakfast.has(d.date))
+  const noB = complete.filter(d => !hasBreakfast.has(d.date))
+  if (withB.length >= 3 && noB.length >= 3) {
+    const diff = avg(noB.map(d => d.kcal)) - avg(withB.map(d => d.kcal))
+    if (diff >= 250) push('breakfast', 'tip', { diff: r0(diff), without: r0(avg(noB.map(d => d.kcal))), with: r0(avg(withB.map(d => d.kcal))), days: noB.length })
+  }
+
   // ---------- fat ----------
   if (goal.f != null && avgF > goal.f * 1.1) {
     push('fatOver', 'warn', { avg: r0(avgF), goal: goal.f }, topBy(cEntries, 'f', complete.length, 3))
