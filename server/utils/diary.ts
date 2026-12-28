@@ -450,8 +450,12 @@ export async function getProduct(uid: string, id: string) {
 
 /** All of My products, for the Products screen (search needs ≥ 2 chars). */
 export async function listMyProducts(uid: string, limit = 500) {
-  const rows = await useDb().select().from(schema.products).where(eq(schema.products.userId, uid)).orderBy(asc(sql`lower(${schema.products.name})`)).limit(limit)
-  return rows.map(publicProduct)
+  const [rows, recipes] = await Promise.all([
+    useDb().select().from(schema.products).where(eq(schema.products.userId, uid)).orderBy(asc(sql`lower(${schema.products.name})`)).limit(limit),
+    useDb().select({ id: schema.recipes.id, productId: schema.recipes.productId }).from(schema.recipes).where(eq(schema.recipes.userId, uid)),
+  ])
+  const recipeOf = new Map(recipes.map(r => [r.productId, r.id]))
+  return rows.map(p => ({ ...publicProduct(p), recipe_id: recipeOf.get(p.id) ?? null }))
 }
 
 export async function updateProduct(uid: string, id: string, input: UpsertProductInput) {
