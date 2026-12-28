@@ -270,6 +270,27 @@ export const savedMeals = pgTable('saved_meals', {
   ...timestamps,
 }, t => [index('saved_meals_name_lower_idx').on(sql`lower(${t.name})`), index('saved_meals_user_idx').on(t.userId)])
 
+/**
+ * Food planned ahead ("tomorrow lunch: chicken 200 g, rice 150 g"). Not part of any day total until eaten:
+ * "eat" logs it as an ordinary entry (with the plan's values) and deletes the plan row.
+ */
+export const plannedItems = pgTable('planned_items', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userId(),
+  date: date('date', { mode: 'string' }).notNull(),
+  meal: mealEnum('meal').notNull(),
+  name: text('name').notNull(),
+  grams: numeric('grams', { precision: 7, scale: 1, mode: 'number' }).notNull(),
+  productId: uuid('product_id').references(() => products.id, { onDelete: 'set null' }),
+  per100: jsonb('per100').$type<{ kcal: number, p: number, f: number, c: number, fiber?: number, sugar?: number, salt?: number }>().notNull(),
+  source: text('source').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  index('planned_items_user_date_idx').on(t.userId, t.date),
+  check('planned_items_grams', sql`${t.grams} > 0 and ${t.grams} <= 5000`),
+])
+export type PlannedItem = typeof plannedItems.$inferSelect
+
 export type Product = typeof products.$inferSelect
 export type Entry = typeof entries.$inferSelect
 export type Settings = typeof settings.$inferSelect

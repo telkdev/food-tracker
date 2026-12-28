@@ -115,7 +115,7 @@ function extrasTotals(rows: (ExtrasRow & { kcal: number | null })[]) {
 }
 
 /** Translate Postgres CHECK violations into a readable 400. */
-function dbError(e: any): never {
+export function dbError(e: any): never {
   const code = e?.code ?? e?.cause?.code
   const constraint = e?.constraint_name ?? e?.cause?.constraint_name
   if (code === '23514') throw createError({ statusCode: 400, statusMessage: `Value rejected by sanity check (${constraint}). Per-100 g values look wrong: kcal must be 0–950, protein+fat+carbs ≤ 100 g, sugar ≤ carbs, fiber/sugar/salt 0–100 g.` })
