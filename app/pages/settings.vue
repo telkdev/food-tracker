@@ -355,6 +355,15 @@ useHead({ title: () => `${t('settingsTitle')} · ${t('appName')}` })
       <p class="hint">{{ t('usageNote') }}</p>
     </section>
 
+    <section id="data" class="card group">
+      <h2 class="section-title">{{ t('dataTitle') }}</h2>
+      <p class="hint">{{ t('dataNote') }}</p>
+      <div class="data-btns">
+        <a class="btn" href="/api/export?format=csv" download>{{ t('dataCsv') }}</a>
+        <a class="btn" href="/api/export?format=json" download>{{ t('dataJson') }}</a>
+      </div>
+    </section>
+
     <button type="button" class="btn btn-block logout" @click="logout"><Icon name="logout" :size="20" />{{ t('logout') }}</button>
 
     <p class="attribution about">{{ t('appName') }} · {{ t('signedInAs', { name: account?.login ?? (user as any)?.id ?? '' }) }} · {{ locale }} · {{ t('offAttribution') }}</p>
@@ -401,4 +410,6 @@ useHead({ title: () => `${t('settingsTitle')} · ${t('appName')}` })
 .ml b { font-weight: var(--fw-book); }
 .ml small { color: var(--ink-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .tool code { font-size: var(--fs-sm); }
+.data-btns { display: flex; gap: var(--s-2, 8px); flex-wrap: wrap; }
+.data-btns .btn { text-decoration: none; }
 </style>

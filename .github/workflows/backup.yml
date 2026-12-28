@@ -1,0 +1,46 @@
+# Weekly encrypted database backup (all users) as a GitHub Actions artifact, kept 90 days.
+# The repo is PUBLIC, so the dump is encrypted with AES-256 (gpg symmetric) before upload and the job refuses
+# to run without a passphrase. Needs two repository secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL  the Neon connection string (same as DATABASE_URL on Render)
+#   BACKUP_PASSPHRASE    a long random passphrase; keep it in a password manager, without it the backup is useless
+# Restore: download the artifact, then
+#   gpg --decrypt food-tracker.dump.gpg > food-tracker.dump && pg_restore --no-owner -d "$NEW_DATABASE_URL" food-tracker.dump
+name: backup
+on:
+  schedule:
+    - cron: '17 3 * * 0' # Sundays 03:17 UTC
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check secrets
+        env:
+          URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$PASS" ]; then
+            echo "::error::Set BACKUP_DATABASE_URL and BACKUP_PASSPHRASE repository secrets first"; exit 1
+          fi
+          if [ ${#PASS} -lt 16 ]; then echo "::error::BACKUP_PASSPHRASE must be at least 16 characters"; exit 1; fi
+      - name: Dump and encrypt
+        env:
+          URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          # newest pg_dump can read older servers; custom format = compressed, restorable table by table
+          docker run --rm -e URL postgres:18 sh -c 'pg_dump --format=custom --no-owner --no-privileges "$URL"' > food-tracker.dump
+          test -s food-tracker.dump
+          echo "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 -o food-tracker.dump.gpg food-tracker.dump
+          rm -f food-tracker.dump
+          ls -l food-tracker.dump.gpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: food-tracker-backup-${{ github.run_number }}
+          path: food-tracker.dump.gpg
+          retention-days: 90
+          if-no-files-found: error
