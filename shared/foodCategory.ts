@@ -30,7 +30,12 @@ const FAST_DISH = w('пицц|піц|бургер|гамбургер|чизбу�
 const FOR_DISH = /(?<!\p{L})(?:для|do|for)(?!\p{L})|(?<!\p{L})(?:соус|sos(?!\p{L})|sauce|тест|тіст|ciast|dough|мук|борошн|mąk|flour|приправ|przypraw|seasoning)/iu
 // a croissant or puff pastry with ham, cheese or vegetables is a sandwich, not a sweet
 const PASTRY = w('круассан|croissant|rogal|слойк|francuskie|ciasto francusk')
-const SAVORY = w('ветчин|шинк|сыр|сир(?!о)|курин|куриц|индейк|бекон|лосос|тунец|яйц|овощ|шпинат|грибы|szynk|ser(?!ek|n)|kurczak|indyk|boczek|łosoś|szpinak|warzyw|ham|cheese|chicken|turkey|bacon|salmon|tuna|egg|spinach|vegetable')
+const SAVORY = w('ветчин|шинк|хамон|прошут|салям|чоризо|jamón|jamon|prosciutt|salami|chorizo|сыр|сир(?!о)|курин|куриц|индейк|бекон|лосос|тунец|яйц|овощ|шпинат|грибы|szynk|ser(?!ek|n)|kurczak|indyk|boczek|łosoś|szpinak|warzyw|ham|cheese|chicken|turkey|bacon|salmon|tuna|egg|spinach|vegetable')
+
+// savoury pies and dumplings: the filling word (капуста, картошка) must not make them a vegetable
+const PIE = w('пирож|пиріж|пирог|пиріг|вареник|пельмен|манты|хинкал|pierog|pieróg|uszk|kołdun|dumpling')
+// glazed curd bars and the like: sweet even when sugar is unknown (dairy would win otherwise); processed cheese (плавленый сырок) is not
+const SWEET_NAME = w('сырок|сирок|глазирован|глазурован|в глазури|в глазурі|w polewie|glazurowan|glazed')
 
 const BY_TYPE: Record<string, FoodCategory> = {
   'drink0': 'healthy',
@@ -65,6 +70,8 @@ export function foodCategory(f: CategoryInput): FoodCategory {
   if (CHAIN.test(f.name)) return 'fastfood'
   if (PASTRY.test(f.name) && SAVORY.test(f.name)) return 'regular'
   if (FAST_DISH.test(f.name) && !FOR_DISH.test(f.name)) return 'fastfood'
+  if (SWEET_NAME.test(f.name) && !/плавлен|topion/iu.test(f.name)) return 'sweet'
+  if (PIE.test(f.name)) return isSweet(f) ? 'sweet' : 'regular'
   const type = foodType(f.name).type
   // dried fruit and juice-sweet fruit stay fruit
   if (type !== 'fruit' && isSweet(f)) return 'sweet'
