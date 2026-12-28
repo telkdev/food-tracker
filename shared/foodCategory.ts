@@ -7,16 +7,27 @@
  */
 import { estimateExtras, foodType, w } from './nutrientDefaults'
 
-export type FoodCategory = 'healthy' | 'regular' | 'fastfood' | 'sweet' | 'processed'
-export const FOOD_CATEGORIES: FoodCategory[] = ['healthy', 'regular', 'fastfood', 'sweet', 'processed']
+export type FoodCategory = 'healthy' | 'regular' | 'fastfood' | 'junk' | 'sweet' | 'processed'
+/** Order = how they are shown, best first. */
+export const FOOD_CATEGORIES: FoodCategory[] = ['healthy', 'regular', 'fastfood', 'junk', 'sweet', 'processed']
+export const isFoodCategory = (v: unknown): v is FoodCategory => FOOD_CATEGORIES.includes(v as FoodCategory)
 
 export interface CategoryInput { name: string, kcal: number, c: number, sugar?: number | null }
 
-// chains and delivery first: "McDonald's салат" is still fast food
+/*
+ * fastfood = an ordinary fast-food meal: burger, pizza, shawarma, kebab, hot dog, a chain's sandwich.
+ * junk     = deep-fried and ultra-processed snacks with little else: fries, nuggets, wings, chips, crackers,
+ *            instant noodles. Sweets and sugary drinks are their own category (sweet).
+ * processed = sausages, ham, bacon, pâté.
+ */
+const JUNK = w('фри(?!\\p{L})|картофель фри|frytk|fries|наггетс|nugget|стрипс|strips|крылышк|wings|скрыдл|чебурек|беляш|корн-?дог|corn ?dog|доширак|роллтон|ролтон|мівін|мивин|бп лапш|лапш\\p{L}* быстр|zupk\\p{L}* chińsk|vifon|instant noodle|cup noodle')
+// chains: "McDonald's салат" is still fast food (fries and nuggets from them are junk, checked first)
 const CHAIN = w('макдо|мак(?:дак|авто)|mcdonald|kfc|кфс|burger king|бургер кинг|subway|сабвей|домино|domino|pizza hut|пицца хат|max premium|popeyes|taco bell|wendy|five guys|дони?ер|döner|doner')
-// fast-food dishes inside the generic "dish" type; soups, stews and plov stay regular
-const FAST_DISH = w('пицц|бургер|чизбургер|smash|хот-?дог|шаурм|шаверм|кебаб|наггетс|стрипс|крылышк|pizz|burger|cheeseburger|hot ?dog|kebab|kebap|nugget|strips|wings|zapiekank|quesadill|кесадиль|начос|nachos')
-const FRIES = w('фри(?!\\p{L})|картофель фри|frytk|fries')
+// fast-food dishes inside the generic "dish" type; soups, stews, plov, pad thai stay regular
+const FAST_DISH = w('пицц|бургер|чизбургер|smash|хот-?дог|шаурм|шаверм|кебаб|pizz|burger|cheeseburger|hot ?dog|kebab|kebap|zapiekank|quesadill|кесадиль|начос|nachos')
+// a croissant or puff pastry with ham, cheese or vegetables is a sandwich, not a sweet
+const PASTRY = w('круассан|croissant|rogal|слойк|francuskie|ciasto francusk')
+const SAVORY = w('ветчин|шинк|сыр|сир(?!о)|курин|куриц|индейк|бекон|лосос|тунец|яйц|овощ|шпинат|грибы|szynk|ser(?!ek|n)|kurczak|indyk|boczek|łosoś|szpinak|warzyw|ham|cheese|chicken|turkey|bacon|salmon|tuna|egg|spinach|vegetable')
 
 const BY_TYPE: Record<string, FoodCategory> = {
   'drink0': 'healthy',
@@ -35,7 +46,7 @@ const BY_TYPE: Record<string, FoodCategory> = {
   'sweets': 'sweet',
   'sugar': 'sweet',
   'sweet-drink': 'sweet',
-  'chips': 'processed',
+  'chips': 'junk',
   'cured-meat': 'processed',
 }
 
@@ -45,8 +56,11 @@ function isSweet(f: CategoryInput) {
   return f.kcal > 0 && sugar >= 20 && sugar * 4 / f.kcal >= 0.3
 }
 
+/** Category guessed from the name and values. A category set by hand (entries/products.category) wins over this. */
 export function foodCategory(f: CategoryInput): FoodCategory {
-  if (CHAIN.test(f.name) || FRIES.test(f.name)) return 'fastfood'
+  if (JUNK.test(f.name)) return 'junk'
+  if (CHAIN.test(f.name)) return 'fastfood'
+  if (PASTRY.test(f.name) && SAVORY.test(f.name)) return 'regular'
   const type = foodType(f.name).type
   if (type === 'dish' && FAST_DISH.test(f.name)) return 'fastfood'
   // dried fruit and juice-sweet fruit stay fruit

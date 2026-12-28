@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import type { Entry } from '~/utils/types'
+import { CATEGORY_KEY, type Entry } from '~/utils/types'
 const props = defineProps<{ entry: Entry }>()
 defineEmits<{ open: [Entry] }>()
 const { t, n } = useT()
-const CAT = { healthy: 'catHealthy', regular: 'catRegular', fastfood: 'catFastfood', sweet: 'catSweet', processed: 'catProcessed' } as const
-const catLabel = computed(() => props.entry.category ? t(CAT[props.entry.category]) : '')
+const catLabel = computed(() => props.entry.category ? t(CATEGORY_KEY[props.entry.category]) : '')
 const approx = computed(() => props.entry.source === 'estimate')
 // written by a connected person (or by me into their diary)
 const conns = useConnections()
@@ -22,7 +21,7 @@ const by = computed(() => {
       <span class="name">{{ entry.name }}</span>
       <span class="meta">
         <i v-if="entry.category" class="cdot" :class="`c-${entry.category}`" :title="catLabel" :aria-label="catLabel" role="img" />
-        <span class="num grams">{{ n(entry.grams, 1) }} {{ t('g') }}</span>
+        <span class="num grams" :class="{ guess: entry.grams_basis === 'eyeball' }" :title="entry.grams_basis === 'eyeball' ? t('gramsGuessed') : undefined"><span v-if="entry.grams_basis === 'eyeball'" aria-hidden="true">≈</span>{{ n(entry.grams, 1) }} {{ t('g') }}<span v-if="entry.grams_basis === 'eyeball'" class="sr-only">, {{ t('gramsGuessed') }}</span></span>
         <SourceBadge :source="entry.source" />
         <span v-if="by" class="by">{{ by }}</span>
         <span v-if="entry.note" class="note">{{ entry.note }}</span>
@@ -49,9 +48,11 @@ const by = computed(() => {
 .c-healthy { background: var(--cat-healthy); }
 .c-regular { background: var(--cat-regular); }
 .c-fastfood { background: var(--cat-fastfood); }
+.c-junk { background: var(--cat-junk); }
 .c-sweet { background: var(--cat-sweet); }
 .c-processed { background: var(--cat-processed); }
 .grams { white-space: nowrap; flex: none; color: var(--ink-2); }
+.grams.guess { color: var(--estimate); }
 .by { white-space: nowrap; flex: none; color: var(--accent-soft-ink); }
 .note { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .kcal { flex: none; font-weight: var(--fw-medium); font-size: var(--fs-md); display: flex; align-items: baseline; gap: 2px; }

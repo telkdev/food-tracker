@@ -67,7 +67,7 @@ export async function logPickable(p: Pickable, grams: number, meal: Meal, date: 
 
 /** Re-create a deleted entry (undo). Falls back to the snapshot if its product was removed. */
 export async function restoreEntry(e: Entry) {
-  const base = { name: e.name, grams: e.grams, note: e.note ?? undefined }
+  const base = { name: e.name, grams: e.grams, note: e.note ?? undefined, grams_basis: e.grams_basis ?? undefined }
   const body = (item: Record<string, unknown>) => ({ date: e.date, meal: e.meal, items: [{ ...base, ...item }] })
   try {
     if (e.product_id) return await $fetch<{ created: Entry[], day: Day }>('/api/entries', { method: 'POST', body: body({ product_id: e.product_id }) })
