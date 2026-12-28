@@ -32,7 +32,7 @@ async function add() {
   if (!canAdd.value) return
   try {
     const p = await $fetch<Portion>('/api/portions', { method: 'POST', body: { product_id: props.productId, name: name.value.trim(), grams: addGrams.value } })
-    list.value = [...list.value.filter(x => x.id !== p.id && x.name !== p.name), p].sort((a, b) => a.grams - b.grams)
+    list.value = [...list.value.filter(x => x.id !== p.id && x.name.toLowerCase() !== p.name.toLowerCase()), p].sort((a, b) => a.grams - b.grams)
     adding.value = false
     toast.show(t('portionSaved', { name: p.name, g: n(p.grams) }))
   }

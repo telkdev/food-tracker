@@ -8,9 +8,9 @@ CREATE TABLE "product_portions" (
 	"grams" numeric(7, 1) NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "product_portions_product_name_unique" UNIQUE("product_id","name"),
 	CONSTRAINT "product_portions_grams" CHECK ("product_portions"."grams" between 1 and 5000),
 	CONSTRAINT "product_portions_name" CHECK (char_length("product_portions"."name") between 1 and 40)
 );--> statement-breakpoint
 ALTER TABLE "product_portions" ADD CONSTRAINT "product_portions_product_id_products_id_fk" FOREIGN KEY ("product_id") REFERENCES "public"."products"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "product_portions_user_idx" ON "product_portions" USING btree ("user_id");
+CREATE INDEX "product_portions_user_idx" ON "product_portions" USING btree ("user_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "product_portions_product_name_unique" ON "product_portions" USING btree ("product_id",lower("name"));

@@ -170,7 +170,7 @@ export function buildMcpServer(uid: string) {
       meals_items_format: '[name, grams]',
       frequent: c.frequent.map(f => [f.id, f.name, f.last_g, Math.round(f.kcal100), f.times]),
       frequent_format: '[product_id, name, last grams, kcal per 100 g, times logged]',
-      ...(c.portions.length ? { portions: c.portions.map(p => [p.product_id, p.name, p.grams]), portions_format: '[product_id, portion name, grams in one]' } : {}),
+      ...(c.portions.length ? { portions: c.portions.map(p => [p.product_id, p.product, p.name, p.grams]), portions_format: '[product_id, product name, portion name, grams in one]' } : {}),
       today: dayTotals(c.day),
       ...(target === uid ? { weight: await weightContext(uid) } : {}),
       logging: 'When he says he ate something or asks to record it, call log_food / log_meal now. Do not write food into notes, drafts or artifacts: only entries returned by those calls are in his diary.',

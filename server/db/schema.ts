@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
-  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uuid,
+  bigint, boolean, check, customType, date, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core'
 import type { Site } from '../../shared/measurements'
 
@@ -304,7 +304,8 @@ export const productPortions = pgTable('product_portions', {
   grams: numeric('grams', { precision: 7, scale: 1, mode: 'number' }).notNull(),
   ...timestamps,
 }, t => [
-  unique('product_portions_product_name_unique').on(t.productId, t.name),
+  // one name per product, any case ("1 яйцо" = "1 Яйцо")
+  uniqueIndex('product_portions_product_name_unique').on(t.productId, sql`lower(${t.name})`),
   index('product_portions_user_idx').on(t.userId),
   check('product_portions_grams', sql`${t.grams} between 1 and 5000`),
   check('product_portions_name', sql`char_length(${t.name}) between 1 and 40`),

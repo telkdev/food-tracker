@@ -181,6 +181,6 @@ export async function getContext(uid: string) {
   const [prefs, meals, day] = await Promise.all([listPreferences(uid), listSavedMeals(uid), getDay(uid)])
   // best effort: a failure here must never block get_context
   await promoteRepeatedEntries(uid, day.date).catch(err => console.warn('[memory] promoteRepeatedEntries failed', err))
-  const [frequent, portions] = await Promise.all([frequentProducts(uid, day.date), listPortions(uid)])
-  return { prefs, meals, frequent, portions: portions.slice(0, 60), day }
+  const [frequent, portions] = await Promise.all([frequentProducts(uid, day.date), listPortionsWithProduct(uid)])
+  return { prefs, meals, frequent, portions, day }
 }

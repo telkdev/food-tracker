@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 export const portionSchema = z.object({
@@ -8,6 +8,15 @@ export const portionSchema = z.object({
 })
 
 const pub = (p: typeof schema.productPortions.$inferSelect) => ({ id: p.id, product_id: p.productId, name: p.name, grams: p.grams })
+
+/** All his portions with the product's name, for get_context (Claude may need one of a product not in frequent). */
+export async function listPortionsWithProduct(uid: string, limit = 60) {
+  const t = schema.productPortions
+  const rows = await useDb().select({ p: t, product: schema.products.name }).from(t)
+    .innerJoin(schema.products, eq(schema.products.id, t.productId))
+    .where(eq(t.userId, uid)).orderBy(asc(schema.products.name), asc(t.grams)).limit(limit)
+  return rows.map(r => ({ ...pub(r.p), product: r.product }))
+}
 
 /** Portions of the given products (or all of his), ordered by grams. */
 export async function listPortions(uid: string, productIds?: string[]) {
@@ -26,8 +35,12 @@ export async function setPortion(uid: string, input: z.infer<typeof portionSchem
   if (!prod) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
   const t = schema.productPortions
   const grams = Math.round(input.grams * 10) / 10
-  const [row] = await useDb().insert(t).values({ userId: uid, productId: input.product_id, name: input.name, grams })
-    .onConflictDoUpdate({ target: [t.productId, t.name], set: { grams, updatedAt: new Date() } }).returning()
+  // same name in any case replaces the grams (and takes the new spelling)
+  const [same] = await useDb().select({ id: t.id }).from(t)
+    .where(and(eq(t.userId, uid), eq(t.productId, input.product_id), sql`lower(${t.name}) = lower(${input.name})`))
+  const [row] = same
+    ? await useDb().update(t).set({ name: input.name, grams, updatedAt: new Date() }).where(eq(t.id, same.id)).returning()
+    : await useDb().insert(t).values({ userId: uid, productId: input.product_id, name: input.name, grams }).returning()
   return pub(row!)
 }
 
@@ -41,7 +54,7 @@ export async function deletePortion(uid: string, id: string) {
 /** Delete by product + name (MCP: "forget my handful"). */
 export async function deletePortionByName(uid: string, productId: string, name: string) {
   const t = schema.productPortions
-  const [row] = await useDb().delete(t).where(and(eq(t.userId, uid), eq(t.productId, productId), eq(t.name, name))).returning()
+  const [row] = await useDb().delete(t).where(and(eq(t.userId, uid), eq(t.productId, productId), sql`lower(${t.name}) = lower(${name})`)).returning()
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Portion not found' })
   return pub(row)
 }
