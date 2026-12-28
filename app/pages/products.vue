@@ -18,6 +18,8 @@ const anyOff = computed(() => list.value.some(p => p.source === 'off'))
 
 const editing = ref<Product | 'new' | null>(null)
 
+const manualCat = (x: Product) => (x.category_manual ? x.category ?? null : null)
+
 function onSaved(p: Product, created: boolean) {
   const old = !created && editing.value && editing.value !== 'new' ? { ...editing.value } : null
   editing.value = null
@@ -31,7 +33,11 @@ function onSaved(p: Product, created: boolean) {
       run: async () => {
         const back = await $fetch<Product>(`/api/products/${old.id}`, {
           method: 'PATCH',
-          body: { name: old.name, brand: old.brand || undefined, barcode: old.barcode || undefined, per100: old.per100, source: old.source },
+          // the category only when this edit changed it (setting it rewrites the category of all the product's entries)
+          body: {
+            name: old.name, brand: old.brand || undefined, barcode: old.barcode || undefined, per100: old.per100, source: old.source,
+            ...(manualCat(old) !== manualCat(p) ? { category: manualCat(old) } : {}),
+          },
         })
         const list = (data.value?.results ?? []).filter(x => x.id !== back.id)
         data.value = { results: [...list, back].sort((a, b) => a.name.localeCompare(b.name)) }

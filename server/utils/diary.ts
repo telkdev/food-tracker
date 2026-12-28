@@ -459,7 +459,8 @@ export async function updateProduct(uid: string, id: string, input: UpsertProduc
   const [row] = await useDb().update(schema.products).set({
     name: input.name, brand: input.brand ?? null, barcode,
     ...per100Cols(input.per100),
-    source: input.source, note: input.note ?? null, updatedAt: new Date(),
+    // note omitted = unchanged: the app's product sheet has no note field and must not wipe what Claude saved there
+    source: input.source, ...(input.note !== undefined ? { note: input.note || null } : {}), updatedAt: new Date(),
     ...(input.category !== undefined ? { category: input.category } : {}),
   }).where(and(eq(schema.products.userId, uid), eq(schema.products.id, id))).returning().catch(dbError)
   if (!row) throw createError({ statusCode: 404, statusMessage: 'Product not found' })
