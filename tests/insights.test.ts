@@ -139,6 +139,19 @@ describe('buildInsights', () => {
     expect(got).toContain('late')
   })
 
+  it('days without breakfast end higher', () => {
+    const entries: InsightEntry[] = []
+    for (let i = 1; i <= 10; i++) {
+      const d = addDays(TODAY, -i)
+      if (i % 2) entries.push(food(d, 'Skyr', 300, [63, 11, 0, 4], 'breakfast'), food(d, 'x', 800, [230, 15, 6, 25]))
+      else entries.push(food(d, 'x', 1100, [230, 15, 6, 25]), food(d, 'chips', 150, [530, 6, 33, 50], 'snack'))
+    }
+    const r = buildInsights({ today: TODAY, goal, entries })
+    const b = r.insights.find(i => i.id === 'breakfast')
+    expect(b?.params.days).toBe(5)
+    expect(Number(b?.params.diff)).toBeGreaterThanOrEqual(250)
+  })
+
   it('goal type changes the thresholds', () => {
     // 2350 kcal on a 2150 goal: +9%: over for recomp, fine for a bulk
     const day = (d: string) => [food(d, 'x', 1000, [235, 20, 6, 25])]
