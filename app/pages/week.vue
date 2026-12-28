@@ -83,6 +83,8 @@ const wrappedYear = computed(() => { const d = new Date(); const m = d.getMonth(
 
       <WeightCard />
 
+      <MeasureCard />
+
       <NuxtLink v-if="wrappedYear" :to="`/wrapped?year=${wrappedYear}`" class="tips-link card">
         <span class="tl-ic"><Icon name="tips" :size="20" /></span>
         <span class="tl-tx"><strong>{{ t('wrTitle', { year: wrappedYear }) }}</strong><span>{{ t('wrHint') }}</span></span>
