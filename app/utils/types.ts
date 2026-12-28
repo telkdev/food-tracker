@@ -90,6 +90,8 @@ export interface Product {
   note?: string | null
   category?: FoodCategory
   category_manual?: boolean
+  /** set when the product is a home recipe (Products list only) */
+  recipe_id?: string | null
 }
 
 export interface SearchResult {

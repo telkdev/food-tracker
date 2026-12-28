@@ -295,6 +295,26 @@ export const savedMeals = pgTable('saved_meals', {
   ...timestamps,
 }, t => [index('saved_meals_name_lower_idx').on(sql`lower(${t.name})`), index('saved_meals_user_idx').on(t.userId)])
 
+/**
+ * Home recipe by the weight of the cooked pot. The dish itself is a product (its per-100 g = ingredients / cooked
+ * weight), so logging a portion is the ordinary product path; this row keeps the ingredients to re-cook or fix.
+ */
+export type RecipeItemRow = { name: string, grams: number, product_id: string | null, per100: Nutrition100Json, source: string }
+type Nutrition100Json = { kcal: number, p: number, f: number, c: number, fiber?: number, sugar?: number, salt?: number }
+export const recipes = pgTable('recipes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: userId(),
+  productId: uuid('product_id').notNull().references(() => products.id, { onDelete: 'cascade' }),
+  cookedGrams: numeric('cooked_grams', { precision: 7, scale: 1, mode: 'number' }).notNull(),
+  items: jsonb('items').$type<RecipeItemRow[]>().notNull(),
+  ...timestamps,
+}, t => [
+  unique('recipes_product_unique').on(t.productId),
+  index('recipes_user_idx').on(t.userId),
+  check('recipes_cooked_grams', sql`${t.cookedGrams} between 20 and 30000`),
+])
+export type Recipe = typeof recipes.$inferSelect
+
 export type Product = typeof products.$inferSelect
 export type Entry = typeof entries.$inferSelect
 export type Settings = typeof settings.$inferSelect

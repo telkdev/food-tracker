@@ -157,6 +157,13 @@ async function save() {
 const sources: ProductSource[] = ['label', 'off', 'generic', 'estimate']
 // the category the server guesses from the name while none is set by hand
 const guess = computed(() => foodCategory({ name: f.name, kcal: Number.isFinite(vals.value.kcal) ? vals.value.kcal : 0, c: Number.isFinite(vals.value.c) ? vals.value.c : 0, sugar: vals.value.sugar }))
+
+/** New batch of a home recipe: the server already saved the product; no undo (the recipe's cooked weight changed too). */
+function onRebatched(r: { product_id: string, name: string, per100: Per100, source: ProductSource }) {
+  const p = props.product
+  if (!p || p === 'new') return
+  emit('saved', { ...p, name: r.name, per100: r.per100, source: r.source }, true)
+}
 </script>
 
 <template>
@@ -168,6 +175,7 @@ const guess = computed(() => foodCategory({ name: f.name, kcal: Number.isFinite(
       </div>
     </template>
     <form class="form" novalidate @submit.prevent="save">
+      <RecipeBlock v-if="product && product !== 'new' && product.recipe_id" :recipe-id="product.recipe_id" @rebatched="onRebatched" />
       <div class="field namefield">
         <label for="pname">{{ t('name') }}</label>
         <input
